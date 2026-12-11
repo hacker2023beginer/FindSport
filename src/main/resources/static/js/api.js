@@ -17,6 +17,8 @@ const FindSport = (() => {
 
     async function request(method, url, body) {
         const headers = {'Accept': 'application/json'};
+        // Язык интерфейса определяет язык ответа API (ТЗ п. 4.1.6, 5.8).
+        headers['Accept-Language'] = currentLanguage() === 'EN' ? 'en-US,en;q=0.9' : 'ru-RU,ru;q=0.9';
         if (method !== 'GET') {
             await ensureCsrf();
             headers['X-XSRF-TOKEN'] = csrfToken();
@@ -204,6 +206,114 @@ const FindSport = (() => {
         return value === null || value === '' ? null : Number(value);
     }
 
+    // ---------- Язык интерфейса (ТЗ п. 4.1.6, 5.8) ----------
+    // Выбранный язык сохраняется в браузере, отправляется в API заголовком Accept-Language
+    // и подставляется в подписи элементов с атрибутом data-i18n.
+    const STORAGE_KEY = 'findsport.lang';
+
+    const DICTIONARY = {
+        RU: {
+            'nav.home': 'Главная',
+            'nav.catalog': 'Каталог',
+            'nav.map': 'Карта',
+            'nav.account': 'Кабинет',
+            'nav.login': 'Войти',
+            'nav.logout': 'Выйти',
+            'nav.register': 'Регистрация',
+            'lang.switch': 'English',
+            'footer.about': 'О платформе',
+            'footer.contacts': 'Контакты',
+            'footer.help': 'Помощь',
+            'footer.privacy': 'Политика обработки персональных данных',
+            'footer.terms': 'Пользовательское соглашение',
+            'footer.rules': 'Правила публикации',
+            'catalog.title': 'Каталог',
+            'catalog.filters': 'Фильтры',
+            'catalog.found': 'Найдено',
+            'map.title': 'Карта мероприятий',
+            'index.hero': 'Найдите своё мероприятие',
+            'index.nearest': 'Ближайшие мероприятия',
+            'event.participation': 'Участие',
+            'event.reviews': 'Отзывы'
+        },
+        EN: {
+            'nav.home': 'Home',
+            'nav.catalog': 'Catalog',
+            'nav.map': 'Map',
+            'nav.account': 'Account',
+            'nav.login': 'Sign in',
+            'nav.logout': 'Sign out',
+            'nav.register': 'Registration',
+            'lang.switch': 'Русский',
+            'footer.about': 'About the platform',
+            'footer.contacts': 'Contacts',
+            'footer.help': 'Help',
+            'footer.privacy': 'Personal data policy',
+            'footer.terms': 'User agreement',
+            'footer.rules': 'Publishing rules',
+            'catalog.title': 'Catalog',
+            'catalog.filters': 'Filters',
+            'catalog.found': 'Found',
+            'map.title': 'Event map',
+            'index.hero': 'Find your event',
+            'index.nearest': 'Nearest events',
+            'event.participation': 'Participation',
+            'event.reviews': 'Reviews'
+        }
+    };
+
+    function currentLanguage() {
+        const stored = window.localStorage.getItem(STORAGE_KEY);
+        return stored === 'EN' ? 'EN' : 'RU';
+    }
+
+    /** Подпись по ключу словаря. */
+    function t(key) {
+        const dictionary = DICTIONARY[currentLanguage()];
+        return dictionary[key] || DICTIONARY.RU[key] || key;
+    }
+
+    /** Переключение языка: подписи, заголовок страницы и язык запросов к API. */
+    function setLanguage(language) {
+        window.localStorage.setItem(STORAGE_KEY, language);
+        document.documentElement.lang = language === 'EN' ? 'en' : 'ru';
+        applyTranslations();
+        renderLanguageSwitch();
+    }
+
+    /** Подстановка подписей в элементы с атрибутом data-i18n. */
+    function applyTranslations(root) {
+        (root || document).querySelectorAll('[data-i18n]').forEach(node => {
+            node.textContent = t(node.dataset.i18n);
+        });
+    }
+
+    /** Переключатель языка в верхнем меню. */
+    function renderLanguageSwitch() {
+        const nav = document.querySelector('.topbar-inner nav');
+        if (!nav) {
+            return;
+        }
+        let button = document.getElementById('language-switch');
+        if (!button) {
+            button = document.createElement('button');
+            button.id = 'language-switch';
+            button.type = 'button';
+            button.className = 'link';
+            button.addEventListener('click', () => {
+                setLanguage(currentLanguage() === 'RU' ? 'EN' : 'RU');
+            });
+            nav.append(button);
+        }
+        button.textContent = t('lang.switch');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.lang = currentLanguage() === 'EN' ? 'en' : 'ru';
+        applyTranslations();
+        renderLanguageSwitch();
+    });
+
     return {
         get: url => request('GET', url),
         post: (url, body) => request('POST', url, body),
@@ -211,6 +321,6 @@ const FindSport = (() => {
         del: url => request('DELETE', url),
         upload: (url, formData) => request('POST', url, formData),
         param, params, catalogUrl, numberParam, show, hide, bindForm, showError, el, dateTime, toLocalInput,
-        fromLocalInput, statusBadge
+        fromLocalInput, statusBadge, t, setLanguage, currentLanguage, applyTranslations
     };
 })();

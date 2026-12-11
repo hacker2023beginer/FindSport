@@ -29,6 +29,13 @@
             <section class="card"><p class="note">Выберите материал в очереди.</p></section>
         </div>
     </div>
+
+    <section class="card" id="reviews-card">
+        <h2>Отзывы на модерации <span class="badge" id="count-reviews">0</span></h2>
+        <p class="note">Отзывы публикуются только после одобрения (ТЗ п. 4.2.12, 4.14.3).</p>
+        <div id="reviews-alert" class="alert hidden" role="alert"></div>
+        <ul class="list" id="review-queue"></ul>
+    </section>
 </main>
 <script src="/js/api.js"></script>
 <script>
@@ -112,6 +119,50 @@
                     ' ', item.author),
                 el('div', {className: 'note'}, 'Отправлено ' + FindSport.dateTime(item.at), item.extra ? ' · ' + item.extra : ''))))
             : [el('li', {className: 'note'}, 'Очередь пуста.')]));
+        await loadReviewQueue();
+    }
+
+    /** Очередь отзывов: одобрение публикует отзыв, отклонение требует причины (п. 4.14.3). */
+    async function loadReviewQueue() {
+        const alertBox = document.getElementById('reviews-alert');
+        const list = document.getElementById('review-queue');
+        try {
+            const page = await FindSport.get('/api/v1/moderation/reviews?size=50');
+            document.getElementById('count-reviews').textContent = page.totalElements;
+            const decide = async (id, action, reason) => {
+                try {
+                    await FindSport.post(`/api/v1/moderation/reviews/${id}/${action}`,
+                        action === 'reject' ? {reason} : undefined);
+                    FindSport.show(alertBox, action === 'approve'
+                        ? 'Отзыв опубликован.' : 'Отзыв отклонен.', 'success');
+                    await loadReviewQueue();
+                } catch (error) {
+                    FindSport.show(alertBox, error.message, 'error');
+                }
+            };
+            const rows = page.content.map(review => el('li', {},
+                el('div', {},
+                    el('div', {className: 'actions'},
+                        el('strong', {}, review.eventTitle),
+                        el('span', {className: 'badge badge-amber'}, '★ ' + review.rating),
+                        el('span', {className: 'muted'}, review.authorName)),
+                    el('div', {className: 'note'}, review.body),
+                    el('div', {className: 'note'}, 'Отправлен ' + FindSport.dateTime(review.createdAt))),
+                el('div', {className: 'actions'},
+                    el('button', {className: 'btn btn-primary btn-sm', type: 'button',
+                        onclick: () => decide(review.id, 'approve')}, 'Одобрить'),
+                    el('button', {className: 'btn btn-outline btn-sm', type: 'button',
+                        onclick: () => {
+                            const reason = prompt('Причина отклонения отзыва (обязательно):');
+                            if (reason) {
+                                decide(review.id, 'reject', reason);
+                            }
+                        }}, 'Отклонить'))));
+            list.replaceChildren(...(rows.length ? rows
+                : [el('li', {className: 'note'}, 'Отзывов на модерации нет.')]));
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
     }
 
     async function open(id) {

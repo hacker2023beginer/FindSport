@@ -10,18 +10,18 @@
 <body>
 <header class="topbar"><div class="topbar-inner">
     <a class="logo" href="/"><span class="logo-mark">F.</span><span class="logo-text">Find<span>Sport</span></span></a>
-    <nav><a href="/">Главная</a><a href="/catalog.html">Каталог</a><a href="/map.html">Карта</a>
+    <nav><a href="/" data-i18n="nav.home">Главная</a><a href="/catalog.html" data-i18n="nav.catalog">Каталог</a><a href="/map.html" data-i18n="nav.map">Карта</a>
         <a href="/account.html">Кабинет</a></nav>
 </div></header>
 <main>
-    <h1>Каталог</h1>
+    <h1 data-i18n="catalog.title">Каталог</h1>
     <p class="lead">Опубликованные мероприятия, организации и тренеры. Черновики и архивные записи не показываются.</p>
     <div id="page-alert" class="alert hidden" role="alert"></div>
 
     <div class="catalog">
         <aside class="card catalog-filters" aria-label="Фильтры">
             <div class="actions" style="justify-content: space-between; margin: 0 0 12px">
-                <strong>Фильтры</strong>
+                <strong data-i18n="catalog.filters">Фильтры</strong>
                 <button class="btn btn-outline btn-sm" type="button" id="reset">Сбросить</button>
             </div>
             <form id="filters" novalidate>
@@ -104,6 +104,16 @@
         </section>
     </div>
 </main>
+<footer class="site-footer">
+    <nav>
+        <a href="/about.html" data-i18n="footer.about">О платформе</a>
+        <a href="/contacts.html" data-i18n="footer.contacts">Контакты</a>
+        <a href="/help.html" data-i18n="footer.help">Помощь</a>
+        <a href="/privacy.html" data-i18n="footer.privacy">Политика обработки персональных данных</a>
+        <a href="/terms.html" data-i18n="footer.terms">Пользовательское соглашение</a>
+        <a href="/publishing-rules.html" data-i18n="footer.rules">Правила публикации</a>
+    </nav>
+</footer>
 <script src="/js/api.js"></script>
 <script>
     const {el} = FindSport;
@@ -312,7 +322,7 @@
         window.history.replaceState({}, '', url);
         try {
             const response = await FindSport.get('/api/v1/catalog?' + url.split('?')[1]);
-            document.getElementById('found').textContent = 'Найдено ' + response.totalElements
+            document.getElementById('found').textContent = FindSport.t('catalog.found') + ' ' + response.totalElements
                 + ' ' + plural(response.totalElements, 'объект', 'объекта', 'объектов');
             renderApplied(state, response);
             results.replaceChildren(...(response.content.length

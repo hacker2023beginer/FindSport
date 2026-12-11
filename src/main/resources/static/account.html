@@ -22,6 +22,7 @@
             <a href="#notifications">Уведомления</a>
             <a href="/provider.html" id="provider-link" class="hidden">Кабинет поставщика</a>
             <a href="/moderation.html" id="moderation-link" class="hidden">Модерация</a>
+            <a href="/admin.html" id="admin-link" class="hidden">Администрирование</a>
             <button type="button" class="logout" id="logout">Выйти</button>
         </aside>
         <div>
@@ -168,6 +169,7 @@
 
         document.getElementById('provider-link').classList.toggle('hidden', profile.role === 'USER');
         document.getElementById('moderation-link').classList.toggle('hidden', !['MODERATOR', 'ADMIN'].includes(profile.role));
+        document.getElementById('admin-link').classList.toggle('hidden', profile.role !== 'ADMIN');
 
         profileForm.displayName.value = profile.displayName || '';
         profileForm.phone.value = profile.phone || '';

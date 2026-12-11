@@ -7,6 +7,7 @@ import by.findsport.domain.Event;
 import by.findsport.domain.EventMedia;
 import by.findsport.domain.EventModeration;
 import by.findsport.domain.EventOffer;
+import by.findsport.domain.EventReview;
 import by.findsport.domain.Language;
 import by.findsport.domain.LocalizedText;
 import by.findsport.domain.MediaChange;
@@ -46,6 +47,7 @@ import by.findsport.web.dto.ProviderModerationReviewResponse;
 import by.findsport.web.dto.ProviderProfileResponse;
 import by.findsport.web.dto.PublicAddressResponse;
 import by.findsport.web.dto.PublicProviderResponse;
+import by.findsport.web.dto.ReviewResponse;
 import by.findsport.web.dto.RevisionResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -372,6 +374,34 @@ public final class ApiMapper {
                 notification.getLink(),
                 notification.getCreatedAt(),
                 notification.isRead());
+    }
+
+    /** Отзыв о мероприятии (ТЗ п. 4.2.12). */
+    public static ReviewResponse review(EventReview review, Language language) {
+        Event event = review.getEvent();
+        String author = review.getUser().getDisplayName() != null
+                ? review.getUser().getDisplayName()
+                : maskEmail(review.getUser().getEmail());
+        return new ReviewResponse(
+                review.getId(),
+                event.getId(),
+                event.getTitle().get(language),
+                author,
+                review.getRating(),
+                review.getBody(),
+                review.getStatus().name(),
+                AuthorStatusLabels.label(review.getStatus(), language),
+                review.getRejectionReason(),
+                review.getCreatedAt());
+    }
+
+    /** В публичном отзыве e-mail автора не раскрывается (п. 4.10.6, 4.13.13). */
+    private static String maskEmail(String email) {
+        int at = email == null ? -1 : email.indexOf('@');
+        if (at <= 1) {
+            return "Участник";
+        }
+        return email.charAt(0) + "***" + email.substring(at);
     }
 
     /** Ожидает пользователя с загруженными регионом и интересами ({@code findWithProfileByEmail}). */

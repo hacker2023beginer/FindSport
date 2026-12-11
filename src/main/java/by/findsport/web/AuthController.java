@@ -84,7 +84,7 @@ public class AuthController {
     @PostMapping("/login")
     public CurrentUserResponse login(@Valid @RequestBody LoginRequest request,
                                      HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        User user = login.authenticate(Inputs.email(request.email()), request.password());
+        User user = login.authenticate(Inputs.email(request.email()), request.password(), request.mfaCode());
         sessions.signIn(user.getEmail(), user.getRole(), httpRequest, httpResponse);
         return ApiMapper.currentUser(user);
     }

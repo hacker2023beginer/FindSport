@@ -112,6 +112,28 @@ findsport:
       user: ${SEED_USER:user@findsport.by}
       bookings: ${SEED_BOOKINGS:6}
 
+# Показатели состояния приложения и мониторинг (ТЗ п. 4.12.8).
+# Служебные точки доступны по /actuator/health, остальные — только администратору.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+  health:
+    mail:
+      enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: FindSport
+    description: Веб-платформа поиска спортивных мероприятий
+
 logging:
   level:
     by.findsport: INFO

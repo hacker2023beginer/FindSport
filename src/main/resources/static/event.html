@@ -36,7 +36,25 @@
             </aside>
         </div>
     </article>
+
+    <section class="card" id="reviews-card">
+        <h2 data-i18n="event.reviews">Отзывы</h2>
+        <p class="muted">Отзывы авторизованных участников публикуются после проверки модератором (ТЗ п. 4.2.12).</p>
+        <div id="reviews-alert" class="alert hidden" role="alert"></div>
+        <div id="review-form-block"></div>
+        <ul class="list" id="review-list"></ul>
+    </section>
 </main>
+<footer class="site-footer">
+    <nav>
+        <a href="/about.html" data-i18n="footer.about">О платформе</a>
+        <a href="/contacts.html" data-i18n="footer.contacts">Контакты</a>
+        <a href="/help.html" data-i18n="footer.help">Помощь</a>
+        <a href="/privacy.html" data-i18n="footer.privacy">Политика обработки персональных данных</a>
+        <a href="/terms.html" data-i18n="footer.terms">Пользовательское соглашение</a>
+        <a href="/publishing-rules.html" data-i18n="footer.rules">Правила публикации</a>
+    </nav>
+</footer>
 <script src="/js/api.js"></script>
 <script>
     const {el} = FindSport;
@@ -102,7 +120,62 @@
         document.getElementById('event').classList.remove('hidden');
 
         await renderBooking(event);
+        await renderReviews(event);
     })();
+
+    /** Опубликованные отзывы и форма отзыва для авторизованного пользователя. */
+    async function renderReviews(event) {
+        const list = document.getElementById('review-list');
+        const alertBox = document.getElementById('reviews-alert');
+        const formBlock = document.getElementById('review-form-block');
+        try {
+            const reviews = await FindSport.get('/api/v1/events/' + event.id + '/reviews');
+            list.replaceChildren(...(reviews.length ? reviews.map(review => el('li', {},
+                el('div', {className: 'actions'},
+                    el('strong', {}, review.authorName),
+                    el('span', {className: 'badge badge-amber'}, '★ ' + review.rating),
+                    el('span', {className: 'muted'}, FindSport.dateTime(review.createdAt))),
+                el('p', {style: 'white-space: pre-line; margin: 4px 0 0'}, review.body))) : []));
+            if (!reviews.length) {
+                list.replaceChildren(el('li', {className: 'muted'}, 'Отзывов пока нет.'));
+            }
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+
+        let profile = null;
+        try {
+            profile = await FindSport.get('/api/v1/account/profile');
+        } catch (error) {
+            formBlock.replaceChildren(el('p', {className: 'muted'},
+                'Войдите, чтобы оставить отзыв о мероприятии.'),
+                el('a', {className: 'btn btn-outline', href: '/login.html'}, 'Войти'));
+            return;
+        }
+        const rating = el('select', {id: 'review-rating', name: 'rating'},
+            el('option', {value: '5'}, '5 — отлично'),
+            el('option', {value: '4'}, '4 — хорошо'),
+            el('option', {value: '3'}, '3 — нормально'),
+            el('option', {value: '2'}, '2 — так себе'),
+            el('option', {value: '1'}, '1 — плохо'));
+        const body = el('textarea', {id: 'review-body', name: 'body', maxlength: '2000',
+            placeholder: 'Как прошло мероприятие?'});
+        const form = el('form', {id: 'review-form', novalidate: true},
+            el('h3', {}, 'Оставить отзыв'),
+            el('div', {className: 'field'}, el('label', {for: 'review-rating'}, 'Оценка'),
+                rating),
+            el('div', {className: 'field'},
+                el('label', {for: 'review-body'}, 'Отзыв'),
+                body),
+            el('button', {className: 'btn btn-primary', type: 'submit'}, 'Отправить на модерацию'));
+        formBlock.replaceChildren(form);
+        FindSport.bindForm(form, alertBox, async data => {
+            await FindSport.post('/api/v1/events/' + event.id + '/reviews', {
+                rating: Number(data.get('rating')), body: data.get('body')});
+            FindSport.show(alertBox, 'Отзыв отправлен на модерацию.', 'success');
+            form.reset();
+        });
+    }
 
     /**
      * Блок участия: заявка на мероприятие (ТЗ п. 4.9.3, 4.2.9) и добавление в избранное (п. 4.9.8).
@@ -138,7 +211,7 @@
             value: profile.email || ''});
         const submit = el('button', {className: 'btn btn-primary', type: 'submit'}, 'Подать заявку');
         const form = el('form', {id: 'booking-form', novalidate: true},
-            el('h2', {}, 'Участие'),
+            el('h2', {}, FindSport.t('event.participation')),
             alertBox,
             event.registrationOpen ? null : el('p', {className: 'muted'},
                 'Регистрация закрыта: заявки не принимаются.'),

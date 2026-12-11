@@ -7,6 +7,8 @@
 - Отчёт по проекту за недели 1–5: `documentation/FindSport_Report_Weeks_1-5.pdf` (исходный макет — `documentation/report/`)
 - Отчёт по неделе 5 (каталог, поиск, фильтры и карта): `documentation/Week5_Search_Catalog_Map.md`
 - Отчёт по неделе 6 (заявки, избранное и уведомления): `documentation/Week6_Bookings_Notifications.md`
+- Отчёт по неделе 7 (отзывы, рекомендации, админ-панель, локализация): `documentation/Week7_Reviews_Admin_Localization.md`
+- Резервное копирование и восстановление: `documentation/Backup_Restore.md`
 - Техническое задание: `documentation/FindSport_Professional_TZ_.docx`
 
 ## Запуск
@@ -22,10 +24,13 @@ ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='Admin-pass-2026' mvn spring-boot:
 - Карта мероприятий: http://localhost:8080/map.html
 - Кабинет поставщика: http://localhost:8080/provider.html (профили организаций и тренеров, мероприятия, фото и документы)
 - Панель модератора: http://localhost:8080/moderation.html (очередь, сравнение версий, решения и их журнал)
+- Административная панель: http://localhost:8080/admin.html (показатели, реестры, экспорт CSV, настройки)
+- Информационные страницы: /about.html, /contacts.html, /help.html, /privacy.html, /terms.html, /publishing-rules.html
 - Публичная карточка мероприятия: http://localhost:8080/event.html?id=<id>
 - Публичная карточка поставщика: http://localhost:8080/provider-card.html?id=<id>
 - Письма подтверждения и восстановления доступа: http://localhost:8025 (Mailpit)
 - Документация API: http://localhost:8080/swagger-ui.html
+- Показатели состояния: http://localhost:8080/actuator/health (остальные — только администратору)
 - Тесты: `mvn test` (нужен запущенный Docker — Testcontainers)
 
 `ADMIN_EMAIL`/`ADMIN_PASSWORD` нужны только при первом запуске: создается первичный администратор,
@@ -58,6 +63,26 @@ ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='Admin-pass-2026' mvn spring-boot:
 Избранное (`GET /api/v1/account/favorites`) хранится в кабинете и в карточке мероприятия.
 О существенных изменениях карточки (дата, время, место) уведомляются зарегистрированные
 участники и подписчики избранного.
+
+## Отзывы, рекомендации и администрирование
+
+Отзыв о мероприятии оставляет авторизованный пользователь (`POST /api/v1/events/{id}/reviews`):
+до одобрения модератором он не виден в публичной карточке. Рекомендации
+(`GET /api/v1/recommendations`) учитывают избранные виды спорта и регион, но только при наличии
+согласия на персонализацию.
+
+Административная панель `/admin.html` показывает показатели платформы, реестры заявок и
+отзывов, выгрузку CSV и настройки платформы. Многофакторная аутентификация для
+административной учётной записи включается в этой же панели (TOTP, RFC 6238).
+
+## Резервное копирование
+
+```bash
+bash scripts/backup.sh          # копия БД и пользовательских файлов
+bash scripts/restore.sh backups/20261211-030000   # восстановление
+```
+
+Подробности и порядок проверки — `documentation/Backup_Restore.md`.
 
 ## Каталог, поиск и карта
 Каталог объединяет мероприятия, организации и тренеры в одной выдаче (`GET /api/v1/catalog`):

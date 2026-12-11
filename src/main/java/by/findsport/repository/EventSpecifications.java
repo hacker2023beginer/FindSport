@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.data.jpa.domain.Specification;
@@ -131,6 +132,31 @@ public final class EventSpecifications {
             Subquery<Long> sq = query.subquery(Long.class);
             Join<Event, Sport> sport = sq.correlate(root).join("sports");
             sq.select(sport.get("id")).where(cb.equal(sport.get("id"), sportId));
+            return cb.exists(sq);
+        };
+    }
+
+    /**
+     * Условие персонализированной подборки: опубликованные предстоящие мероприятия
+     * выбранных видов спорта и региона пользователя (ТЗ п. 4.8.1).
+     */
+    public static Specification<Event> recommended(Collection<Long> sportIds, Long regionId, OffsetDateTime now) {
+        Specification<Event> spec = published().and(notFinishedAt(now));
+        if (sportIds != null && !sportIds.isEmpty()) {
+            spec = spec.and(hasAnySport(sportIds));
+        }
+        if (regionId != null) {
+            spec = spec.and(inRegion(regionId));
+        }
+        return spec;
+    }
+
+    /** Мероприятие относится к одному из перечисленных видов спорта (п. 4.8.1). */
+    public static Specification<Event> hasAnySport(Collection<Long> sportIds) {
+        return (root, query, cb) -> {
+            Subquery<Long> sq = query.subquery(Long.class);
+            Join<Event, Sport> sport = sq.correlate(root).join("sports");
+            sq.select(sport.get("id")).where(sport.get("id").in(sportIds));
             return cb.exists(sq);
         };
     }

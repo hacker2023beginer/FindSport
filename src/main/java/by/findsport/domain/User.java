@@ -87,6 +87,17 @@ public class User extends BaseEntity {
     @Column(name = "deletion_requested_at")
     private Instant deletionRequestedAt;
 
+    /** Многофакторная аутентификация включена (п. 4.13.3): только для административных учетных записей. */
+    @Column(name = "mfa_enabled", nullable = false)
+    private boolean mfaEnabled;
+
+    /** Секрет генерации кодов TOTP; хранится в БД и не выводится в интерфейс после включения. */
+    @Column(name = "mfa_secret", length = 64)
+    private String mfaSecret;
+
+    @Column(name = "mfa_enabled_at")
+    private Instant mfaEnabledAt;
+
     @ManyToMany
     @JoinTable(name = "user_sport_interest",
             joinColumns = @JoinColumn(name = "user_id"),

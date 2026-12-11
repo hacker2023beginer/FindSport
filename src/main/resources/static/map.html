@@ -10,11 +10,11 @@
 <body>
 <header class="topbar"><div class="topbar-inner">
     <a class="logo" href="/"><span class="logo-mark">F.</span><span class="logo-text">Find<span>Sport</span></span></a>
-    <nav><a href="/">Главная</a><a href="/catalog.html">Каталог</a><a href="/map.html">Карта</a>
+    <nav><a href="/" data-i18n="nav.home">Главная</a><a href="/catalog.html" data-i18n="nav.catalog">Каталог</a><a href="/map.html" data-i18n="nav.map">Карта</a>
         <a href="/account.html">Кабинет</a></nav>
 </div></header>
 <main>
-    <h1>Карта мероприятий</h1>
+    <h1 data-i18n="map.title">Карта мероприятий</h1>
     <p class="lead">Опубликованные мероприятия по координатам населенного пункта. Выберите метку, чтобы открыть карточку.</p>
     <div id="page-alert" class="alert hidden" role="alert"></div>
 
@@ -47,6 +47,16 @@
         </section>
     </div>
 </main>
+<footer class="site-footer">
+    <nav>
+        <a href="/about.html" data-i18n="footer.about">О платформе</a>
+        <a href="/contacts.html" data-i18n="footer.contacts">Контакты</a>
+        <a href="/help.html" data-i18n="footer.help">Помощь</a>
+        <a href="/privacy.html" data-i18n="footer.privacy">Политика обработки персональных данных</a>
+        <a href="/terms.html" data-i18n="footer.terms">Пользовательское соглашение</a>
+        <a href="/publishing-rules.html" data-i18n="footer.rules">Правила публикации</a>
+    </nav>
+</footer>
 <script src="/js/api.js"></script>
 <script>
     const {el} = FindSport;

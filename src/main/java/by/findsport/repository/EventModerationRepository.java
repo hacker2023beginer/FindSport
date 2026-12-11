@@ -24,6 +24,9 @@ public interface EventModerationRepository extends JpaRepository<EventModeration
     @EntityGraph(attributePaths = {"submittedBy", "moderator"})
     List<EventModeration> findByEventIdOrderByIdDesc(Long eventId);
 
+    /** Количество карточек, ожидающих решения модератора (счетчик панели, п. 4.5.4). */
+    long countByDecisionIsNull();
+
     /** Последняя отправка по каждой карточке — состояние правок для кабинета автора (одним запросом на страницу). */
     @Query("""
             select m from EventModeration m

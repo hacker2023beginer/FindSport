@@ -59,8 +59,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Гость: просмотр публикаций, поиск, справочники для фильтров
                         .requestMatchers(HttpMethod.GET, "/api/v1/events", "/api/v1/events/*",
-                                "/api/v1/events/*/media/*", "/api/v1/providers/*",
+                                "/api/v1/events/*/media/*", "/api/v1/events/*/reviews",
+                                "/api/v1/providers/*",
                                 "/api/v1/catalog", "/api/v1/catalog/*", "/api/v1/home",
+                                "/api/v1/recommendations",
                                 "/api/v1/regions", "/api/v1/sports").permitAll()
                         // Публичные формы: регистрация, подтверждение e-mail, вход, восстановление доступа
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
@@ -76,6 +78,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole(ADMIN)
                         // Интерактивная документация API (п. 4.1.3, 4.4.5)
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        // Показатели состояния: проверка доступности — гостю, остальное — администратору (п. 4.12.8)
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/**").hasRole(ADMIN)
                         // Страницы и статика веб-интерфейса; данные защищает API
                         .requestMatchers(HttpMethod.GET, "/", "/*.html", "/css/**", "/js/**", "/geo/**",
                                 "/favicon.ico")

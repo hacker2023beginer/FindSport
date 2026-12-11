@@ -16,7 +16,9 @@ public class LoginRejectedException extends RuntimeException {
         /** Адрес e-mail не подтвержден (HTTP 403). */
         EMAIL_NOT_VERIFIED,
         /** Учетная запись заблокирована администратором (HTTP 403). */
-        BLOCKED
+        BLOCKED,
+        /** Требуется код многофакторной аутентификации (HTTP 401). */
+        MFA_REQUIRED
     }
 
     private final Reason reason;

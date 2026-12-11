@@ -32,21 +32,32 @@ public class LoginService {
     private final PasswordEncoder passwordEncoder;
     private final AuthProperties properties;
     private final SecurityAudit audit;
+    private final TotpService totp;
     private final Clock clock;
     /** Хэш-заглушка: для неизвестного e-mail время ответа такое же, как для существующего. */
     private final String dummyHash;
 
     public LoginService(UserRepository users, PasswordEncoder passwordEncoder, AuthProperties properties,
-                        SecurityAudit audit, Clock clock) {
+                        SecurityAudit audit, TotpService totp, Clock clock) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.audit = audit;
+        this.totp = totp;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode("findsport-timing-equalizer");
     }
 
     public User authenticate(String email, String password) {
+        return authenticate(email, password, null);
+    }
+
+    /**
+     * Вход с проверкой многофакторной аутентификации (ТЗ п. 4.13.3): для учетных записей
+     * с включенной МФА требуется одноразовый код. Неверный код не блокирует учетную запись,
+     * но и не выполняет вход.
+     */
+    public User authenticate(String email, String password, String mfaCode) {
         Optional<User> found = users.findByEmail(email);
         if (found.isEmpty()) {
             passwordEncoder.matches(password, dummyHash);
@@ -71,6 +82,18 @@ public class LoginService {
             audit.loginFailed(user, "EMAIL_NOT_VERIFIED");
             throw new LoginRejectedException(Reason.EMAIL_NOT_VERIFIED,
                     "Подтвердите e-mail по ссылке из письма. Письмо можно отправить повторно");
+        }
+        if (user.isMfaEnabled()) {
+            if (mfaCode == null || mfaCode.isBlank()) {
+                audit.loginFailed(user, "MFA_REQUIRED");
+                throw new LoginRejectedException(Reason.MFA_REQUIRED,
+                        "Введите код из приложения-аутентификатора");
+            }
+            if (!totp.verify(user.getMfaSecret(), mfaCode, now)) {
+                audit.loginFailed(user, "MFA_INVALID");
+                throw new LoginRejectedException(Reason.MFA_REQUIRED,
+                        "Неверный код аутентификации. Проверьте время на устройстве и повторите");
+            }
         }
         if (user.getFailedLoginAttempts() > 0) {
             users.resetFailedLogins(user.getId());

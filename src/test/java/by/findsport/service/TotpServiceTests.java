@@ -1,0 +1,70 @@
+package by.findsport.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Коды многофакторной аутентификации (TOTP, RFC 6238) для административных учетных записей
+ * (ТЗ п. 4.13.3).
+ */
+class TotpServiceTests {
+
+    private final TotpService totp = new TotpService();
+
+    @Test
+    void generatedSecretIsAcceptedByAuthenticator() {
+        String secret = totp.generateSecret();
+
+        assertThat(secret).hasSize(32);
+        assertThat(totp.code(secret, Instant.now())).hasSize(6).matches("\\d{6}");
+    }
+
+    @Test
+    void codeIsVerifiedForCurrentStep() {
+        String secret = totp.generateSecret();
+        Instant now = Instant.now();
+
+        assertThat(totp.verify(secret, totp.code(secret, now), now)).isTrue();
+    }
+
+    @Test
+    void codeOfPreviousAndNextStepIsAccepted() {
+        String secret = totp.generateSecret();
+        Instant now = Instant.now();
+
+        assertThat(totp.verify(secret, totp.code(secret, now.minusSeconds(30)), now)).isTrue();
+        assertThat(totp.verify(secret, totp.code(secret, now.plusSeconds(30)), now)).isTrue();
+    }
+
+    @Test
+    void wrongCodeIsRejected() {
+        String secret = totp.generateSecret();
+        Instant now = Instant.now();
+
+        assertThat(totp.verify(secret, "000000", now)).isFalse();
+        assertThat(totp.verify(secret, "", now)).isFalse();
+        assertThat(totp.verify(secret, null, now)).isFalse();
+        assertThat(totp.verify(null, "123456", now)).isFalse();
+    }
+
+    @Test
+    void codeChangesWithTimeStep() {
+        String secret = totp.generateSecret();
+        Instant now = Instant.now();
+
+        assertThat(totp.code(secret, now)).isNotEqualTo(totp.code(secret, now.plusSeconds(600)));
+    }
+
+    @Test
+    void provisioningUriContainsSecretAndIssuer() {
+        String secret = totp.generateSecret();
+
+        String uri = totp.provisioningUri(secret, "admin@findsport.by", "FindSport");
+
+        assertThat(uri).startsWith("otpauth://totp/");
+        assertThat(uri).contains(secret);
+        assertThat(uri).contains("FindSport");
+    }
+}

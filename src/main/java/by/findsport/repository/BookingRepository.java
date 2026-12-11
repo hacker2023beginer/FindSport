@@ -40,6 +40,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     /** Количество заявок на предложение: предложение с заявками удалить нельзя (п. 4.2.10). */
     long countByOfferId(Long offerId);
 
+    /** Счетчики реестра заявок для административной панели (п. 4.5.6). */
+    long countByStatusIn(Collection<BookingStatus> statuses);
+
     /** Заявка пользователя по идентификатору — чужую заявку отменить нельзя. */
     Optional<Booking> findByIdAndUserId(Long id, Long userId);
 

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Администрирование — FindSport</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner">
+    <a class="logo" href="/"><span class="logo-mark">F.</span><span class="logo-text">Find<span>Sport</span></span></a>
+    <nav><a href="/" data-i18n="nav.home">Главная</a><a href="/catalog.html" data-i18n="nav.catalog">Каталог</a>
+        <a href="/moderation.html">Модерация</a></nav>
+</div></header>
+<main>
+    <h1>Администрирование</h1>
+    <p class="lead">Показатели платформы, реестры, экспорт данных и настройки (ТЗ п. 4.5.1–4.5.8).</p>
+    <div id="page-alert" class="alert hidden" role="alert"></div>
+
+    <section class="card">
+        <h2>Показатели платформы</h2>
+        <div class="grid-3" id="counters"></div>
+    </section>
+
+    <section class="card">
+        <h2>Реестр заявок</h2>
+        <p class="note">Регистрации на мероприятия (п. 4.5.6). Выгрузка: заявки и мероприятия в формате CSV.</p>
+        <div class="actions" style="margin-bottom: 12px">
+            <a class="btn btn-outline btn-sm" href="/api/v1/admin/exports/bookings.csv">Заявки (CSV)</a>
+            <a class="btn btn-outline btn-sm" href="/api/v1/admin/exports/events.csv">Мероприятия (CSV)</a>
+        </div>
+        <ul class="list" id="booking-list"></ul>
+    </section>
+
+    <section class="card">
+        <h2>Настройки платформы</h2>
+        <div id="settings-alert" class="alert hidden" role="alert"></div>
+        <ul class="list" id="settings-list"></ul>
+        <form id="setting-form" novalidate>
+            <div class="grid-2">
+                <div class="field"><label for="key">Параметр</label>
+                    <input id="key" name="key" type="text" maxlength="100" required></div>
+                <div class="field"><label for="value">Значение</label>
+                    <input id="value" name="value" type="text" maxlength="500" required></div>
+            </div>
+            <button class="btn btn-primary" type="submit">Сохранить параметр</button>
+        </form>
+    </section>
+
+    <section class="card" id="mfa-card">
+        <h2>Многофакторная аутентификация</h2>
+        <p class="note">Возможность включения МФА для административной учетной записи (ТЗ п. 4.13.3).</p>
+        <div id="mfa-alert" class="alert hidden" role="alert"></div>
+        <p id="mfa-status"></p>
+        <div id="mfa-setup" class="hidden">
+            <div class="field"><label for="mfa-secret">Секрет для приложения-аутентификатора</label>
+                <input id="mfa-secret" type="text" readonly></div>
+            <div class="field"><label for="mfa-uri">Ссылка для добавления</label>
+                <input id="mfa-uri" type="text" readonly></div>
+            <div class="field"><label for="mfa-code">Код из приложения</label>
+                <input id="mfa-code" type="text" maxlength="10" inputmode="numeric"></div>
+        </div>
+        <div class="actions">
+            <button class="btn btn-primary" type="button" id="mfa-start">Настроить</button>
+            <button class="btn btn-outline" type="button" id="mfa-confirm">Подтвердить</button>
+            <button class="btn btn-danger" type="button" id="mfa-disable">Отключить</button>
+        </div>
+    </section>
+</main>
+<script src="/js/api.js"></script>
+<script>
+    const {el} = FindSport;
+    const pageAlert = document.getElementById('page-alert');
+
+    const COUNTER_LABELS = {
+        users: 'Пользователей',
+        providers: 'Профилей поставщиков',
+        events: 'Карточек мероприятий',
+        publishedEvents: 'Опубликовано',
+        bookings: 'Заявок',
+        pendingBookings: 'Заявок в обработке',
+        reviews: 'Отзывов',
+        pendingReviews: 'Отзывов на модерации',
+        pendingModerations: 'Карточек на модерации'
+    };
+
+    async function loadDashboard() {
+        const data = await FindSport.get('/api/v1/admin/dashboard');
+        const counters = Object.entries(COUNTER_LABELS).map(([key, label]) =>
+            el('div', {className: 'card', style: 'margin: 0; padding: 16px'},
+                el('div', {className: 'muted'}, label),
+                el('div', {style: 'font-size: 28px; font-weight: 800'}, String(data[key]))));
+        document.getElementById('counters').replaceChildren(...counters);
+        await loadBookings();
+        await loadSettings();
+        await loadMfa();
+    }
+
+    async function loadBookings() {
+        const page = await FindSport.get('/api/v1/admin/bookings?size=25');
+        const rows = page.content.map(booking => el('li', {},
+            el('div', {className: 'actions'},
+                el('strong', {}, booking.eventTitle),
+                el('span', {className: 'badge'}, booking.status)),
+            el('div', {className: 'note'},
+                booking.userEmail + ' · ' + FindSport.dateTime(booking.createdAt))));
+        document.getElementById('booking-list').replaceChildren(...(rows.length ? rows
+            : [el('li', {className: 'note'}, 'Заявок пока нет.')]));
+    }
+
+    async function loadSettings() {
+        const settings = await FindSport.get('/api/v1/admin/settings');
+        document.getElementById('settings-list').replaceChildren(...Object.entries(settings).map(([key, value]) =>
+            el('li', {}, el('strong', {}, key), ' — ', value)));
+    }
+
+    async function loadMfa() {
+        const alertBox = document.getElementById('mfa-alert');
+        const state = await FindSport.get('/api/v1/admin/mfa');
+        document.getElementById('mfa-status').textContent = state.enabled
+            ? 'Многофакторная аутентификация включена: при входе требуется код из приложения.'
+            : 'Многофакторная аутентификация выключена.';
+        document.getElementById('mfa-disable').disabled = !state.enabled;
+    }
+
+    (async () => {
+        try {
+            await loadDashboard();
+        } catch (error) {
+            if (error.status === 401 || error.status === 403) {
+                FindSport.show(pageAlert, 'Раздел доступен только администратору', 'error');
+                return;
+            }
+            FindSport.show(pageAlert, error.message, 'error');
+        }
+    })();
+
+    FindSport.bindForm(document.getElementById('setting-form'),
+        document.getElementById('settings-alert'), async data => {
+            await FindSport.put('/api/v1/admin/settings?key=' + encodeURIComponent(data.get('key'))
+                + '&value=' + encodeURIComponent(data.get('value')));
+            FindSport.show(document.getElementById('settings-alert'), 'Параметр сохранен', 'success');
+            await loadSettings();
+        });
+
+    document.getElementById('mfa-start').addEventListener('click', async () => {
+        const alertBox = document.getElementById('mfa-alert');
+        try {
+            const setup = await FindSport.post('/api/v1/admin/mfa/setup');
+            document.getElementById('mfa-secret').value = setup.secret;
+            document.getElementById('mfa-uri').value = setup.uri;
+            document.getElementById('mfa-setup').classList.remove('hidden');
+            FindSport.show(alertBox, 'Добавьте счет в приложение-аутентификатор и введите код.', 'info');
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    });
+
+    document.getElementById('mfa-confirm').addEventListener('click', async () => {
+        const alertBox = document.getElementById('mfa-alert');
+        try {
+            await FindSport.post('/api/v1/admin/mfa/confirm', {code: document.getElementById('mfa-code').value});
+            FindSport.show(alertBox, 'Многофакторная аутентификация включена.', 'success');
+            await loadMfa();
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    });
+
+    document.getElementById('mfa-disable').addEventListener('click', async () => {
+        const alertBox = document.getElementById('mfa-alert');
+        try {
+            await FindSport.del('/api/v1/admin/mfa');
+            FindSport.show(alertBox, 'Многофакторная аутентификация отключена.', 'success');
+            await loadMfa();
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    });
+</script>
+</body>
+</html>

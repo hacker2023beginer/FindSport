@@ -31,6 +31,9 @@ public interface EventRepository extends JpaRepository<Event, Long>, JpaSpecific
     @EntityGraph(attributePaths = {"provider"})
     Page<Event> findByStatus(CardStatus status, Pageable pageable);
 
+    /** Счетчик опубликованных карточек для административной панели (п. 4.5.6). */
+    long countByStatus(CardStatus status);
+
     @EntityGraph(attributePaths = {"provider"})
     Page<Event> findByProviderOwnerId(Long ownerId, Pageable pageable);
 

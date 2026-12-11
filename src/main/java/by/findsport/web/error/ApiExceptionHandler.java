@@ -75,7 +75,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(LoginRejectedException.class)
     public ProblemDetail handleLoginRejected(LoginRejectedException e) {
         HttpStatus status = switch (e.getReason()) {
-            case BAD_CREDENTIALS -> HttpStatus.UNAUTHORIZED;
+            case BAD_CREDENTIALS, MFA_REQUIRED -> HttpStatus.UNAUTHORIZED;
             case LOCKED -> HttpStatus.LOCKED;
             case EMAIL_NOT_VERIFIED, BLOCKED -> HttpStatus.FORBIDDEN;
         };
