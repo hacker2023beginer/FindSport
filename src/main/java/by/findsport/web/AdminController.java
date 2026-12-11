@@ -93,8 +93,7 @@ public class AdminController {
     @Operation(summary = "Экспорт реестра заявок в CSV")
     @GetMapping("/exports/bookings.csv")
     public ResponseEntity<String> exportBookings() {
-        StringBuilder csv = new StringBuilder("id;eventId;event;user;status;createdAt\n");
-        bookings.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 1000)).forEach(booking -> csv
+        StringBuilder csv = new StringBuilder("id;eventId;event;user;status;createdAt\n");        bookings.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 1000)).forEach(booking -> csv
                 .append(booking.getId()).append(';')
                 .append(booking.getEvent().getId()).append(';')
                 .append(csv(booking.getEvent().getTitle().getRu())).append(';')
@@ -149,10 +148,12 @@ public class AdminController {
     }
 
     private static ResponseEntity<String> csv(String body, String fileName) {
+        // Метка порядка байтов UTF-8: без нее Excel открывает выгрузку в неверной кодировке.
+        String content = "﻿" + body;
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-                .body(body);
+                .body(content);
     }
 
     /** Значение поля кавычками и переносами строк не ломает выгрузку. */

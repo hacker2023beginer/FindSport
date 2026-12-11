@@ -290,9 +290,15 @@ const FindSport = (() => {
 
     /** Переключатель языка в верхнем меню. */
     function renderLanguageSwitch() {
-        const nav = document.querySelector('.topbar-inner nav');
+        let nav = document.querySelector('.topbar-inner nav');
         if (!nav) {
-            return;
+            // На страницах без меню (вход, регистрация) переключатель добавляется в шапку.
+            const bar = document.querySelector('.topbar-inner');
+            if (!bar) {
+                return;
+            }
+            nav = document.createElement('nav');
+            bar.append(nav);
         }
         let button = document.getElementById('language-switch');
         if (!button) {

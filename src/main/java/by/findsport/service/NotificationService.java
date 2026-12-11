@@ -58,10 +58,9 @@ public class NotificationService {
         notification.markRead(Instant.now(clock));
     }
 
-    /** Отметка всех уведомлений прочитанными. */
+    /** Отметка всех уведомлений прочитанными: одним запросом, без ограничения по количеству. */
     public void markAllRead(Long userId) {
-        notifications.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(0, 500)).forEach(
-                notification -> notification.markRead(Instant.now(clock)));
+        notifications.markAllRead(userId, Instant.now(clock));
     }
 
     /** Письмо уходит только после фиксации изменения в БД: откат транзакции письма не отменяет. */

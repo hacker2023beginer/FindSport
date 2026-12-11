@@ -8,6 +8,7 @@
 - Отчёт по неделе 5 (каталог, поиск, фильтры и карта): `documentation/Week5_Search_Catalog_Map.md`
 - Отчёт по неделе 6 (заявки, избранное и уведомления): `documentation/Week6_Bookings_Notifications.md`
 - Отчёт по неделе 7 (отзывы, рекомендации, админ-панель, локализация): `documentation/Week7_Reviews_Admin_Localization.md`
+- Протокол первой недели приемочной программы и журнал дефектов: `documentation/Acceptance_Week8_Protocol.md`
 - Резервное копирование и восстановление: `documentation/Backup_Restore.md`
 - Техническое задание: `documentation/FindSport_Professional_TZ_.docx`
 
@@ -81,6 +82,9 @@ ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='Admin-pass-2026' mvn spring-boot:
 bash scripts/backup.sh          # копия БД и пользовательских файлов
 bash scripts/restore.sh backups/20261211-030000   # восстановление
 ```
+
+Для Windows — PowerShell-версии `scripts\backup.ps1` и `scripts\restore.ps1`.
+Проверка нагрузки: `node scripts/load-test.js --requests 2000 --concurrency 50`.
 
 Подробности и порядок проверки — `documentation/Backup_Restore.md`.
 

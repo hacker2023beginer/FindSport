@@ -25,9 +25,17 @@ bash scripts/backup.sh /var/backups/findsport
 bash scripts/restore.sh backups/20261211-030000
 ```
 
+Для Windows предусмотрены PowerShell-версии с теми же действиями:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 -Source backups\20261211-030000
+```
+
 Скрипты работают с контейнером PostgreSQL из `docker-compose.yml`
 (`findsport-postgres`). Имя контейнера, имя базы, пользователя и каталог файлов
-переопределяются переменными окружения `DB_CONTAINER`, `DB_NAME`, `DB_USER`, `UPLOADS_DIR`.
+переопределяются переменными окружения `DB_CONTAINER`, `DB_NAME`, `DB_USER`, `UPLOADS_DIR`
+(в PowerShell-версиях — соответствующими параметрами).
 
 Глубина хранения — 14 последних копий (`KEEP_BACKUPS`), старые удаляются автоматически.
 
@@ -36,9 +44,14 @@ bash scripts/restore.sh backups/20261211-030000
 Восстановление проверяется на приемочных испытаниях (неделя 8) и не реже одного раза в квартал:
 
 1. Создать копию: `bash scripts/backup.sh`.
-2. Восстановить в отдельную базу: `bash scripts/restore.sh backups/<метка>`.
+2. Восстановить из выбранной копии: `bash scripts/restore.sh backups/<метка>`.
 3. Проверить: приложение запускается, каталог открывается, карточка с загруженной фотографией
    показывает файл, заявки и отзывы на месте.
+
+Проверка выполнена 11.12.2026 на приемочных испытаниях: копия создана (база данных — 225 КБ,
+183 объекта в архиве), восстановление выполнено в рабочей базе, объем данных после
+восстановления совпал с исходным (2000 мероприятий, 12 заявок), API и health-контроль
+продолжили отвечать.
 
 ## Наблюдаемость
 

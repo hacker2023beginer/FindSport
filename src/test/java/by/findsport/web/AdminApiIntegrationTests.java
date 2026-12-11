@@ -55,6 +55,8 @@ class AdminApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(get("/api/v1/admin/exports/events.csv").with(as(ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                // Метка порядка байтов UTF-8: без нее Excel открывает выгрузку в неверной кодировке.
+                .andExpect(content().string(org.hamcrest.Matchers.startsWith("﻿")))
                 .andExpect(content().string(containsString("Турнир для выгрузки")));
 
         mvc.perform(get("/api/v1/admin/exports/bookings.csv").with(as(ADMIN)))
