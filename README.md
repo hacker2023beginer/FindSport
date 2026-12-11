@@ -4,7 +4,13 @@
 
 ## Документация
 
-- Отчёт по проекту за недели 1–5: `documentation/FindSport_Report_Weeks_1-5.pdf` (исходный макет — `documentation/report/`)
+- Отчёт по проекту за недели 1–9: `documentation/FindSport_Report_Weeks_1-9.pdf` (исходный макет — `documentation/report/`)
+- Итоговый отчёт о выполненных работах: `documentation/Final_Report_Weeks_1-9.md`
+- Акт приёмки: `documentation/Acceptance_Act.md`
+- Руководство пользователя: `documentation/User_Guide.md`
+- Руководство администратора: `documentation/Admin_Guide.md`
+- Описание развертывания: `documentation/Deployment.md`
+- Спецификация API: `documentation/API_Specification.md` и `documentation/api/findsport-openapi.json`
 - Отчёт по неделе 5 (каталог, поиск, фильтры и карта): `documentation/Week5_Search_Catalog_Map.md`
 - Отчёт по неделе 6 (заявки, избранное и уведомления): `documentation/Week6_Bookings_Notifications.md`
 - Отчёт по неделе 7 (отзывы, рекомендации, админ-панель, локализация): `documentation/Week7_Reviews_Admin_Localization.md`
