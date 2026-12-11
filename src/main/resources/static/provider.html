@@ -91,6 +91,15 @@
         <ul class="list" id="event-list"></ul>
     </section>
 
+    <section class="card" id="bookings">
+        <div class="actions" style="justify-content: space-between; margin: 0 0 8px">
+            <h2 style="margin: 0">Заявки участников</h2>
+            <button class="btn btn-outline btn-sm" type="button" id="reload-bookings">Обновить</button>
+        </div>
+        <div id="bookings-alert" class="alert hidden" role="alert"></div>
+        <ul class="list" id="booking-list"></ul>
+    </section>
+
     <section class="card hidden" id="event-editor">
         <h2 id="event-editor-title">Новое мероприятие</h2>
         <div id="event-alert" class="alert hidden" role="alert"></div>
@@ -324,6 +333,64 @@
             : [el('li', {className: 'note'}, 'Мероприятий пока нет.')]));
     }
 
+    // ---------- Заявки участников ----------
+    async function loadBookings() {
+        const alertBox = document.getElementById('bookings-alert');
+        const list = document.getElementById('booking-list');
+        try {
+            const page = await FindSport.get('/api/v1/provider/bookings?size=100');
+            if (!page.content.length) {
+                list.replaceChildren(el('li', {className: 'note'}, 'Заявок пока нет.'));
+                return;
+            }
+            list.replaceChildren(...page.content.map(booking => el('li', {},
+                el('div', {},
+                    el('div', {className: 'actions'},
+                        el('strong', {}, booking.eventTitle),
+                        el('span', {className: 'badge ' + bookingBadge(booking.status)}, booking.statusLabel)),
+                    el('div', {className: 'note'},
+                        `${booking.contactName} · ${booking.contactPhone || booking.contactEmail}`
+                        + ` · ${booking.offerTitle} (${booking.price} ${booking.currency})`
+                        + ` · ${FindSport.dateTime(booking.createdAt)}`)),
+                el('div', {className: 'actions'},
+                    booking.status === 'SUBMITTED' && el('button', {className: 'btn btn-primary btn-sm', type: 'button',
+                        onclick: () => decideBooking(booking.id, 'confirm')}, 'Подтвердить'),
+                    booking.status === 'SUBMITTED' && el('button', {className: 'btn btn-outline btn-sm', type: 'button',
+                        onclick: () => decideBooking(booking.id, 'reject')}, 'Отклонить')))));
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    }
+
+    function bookingBadge(status) {
+        if (status === 'CONFIRMED') {
+            return 'badge-green';
+        }
+        return status === 'REJECTED' || status === 'CANCELLED_BY_USER' ? 'badge-amber' : 'badge-blue';
+    }
+
+    async function decideBooking(id, action) {
+        const alertBox = document.getElementById('bookings-alert');
+        try {
+            if (action === 'confirm') {
+                await FindSport.post(`/api/v1/provider/bookings/${id}/confirm`);
+                FindSport.show(alertBox, 'Заявка подтверждена, участник получил уведомление.', 'success');
+            } else {
+                const reason = prompt('Причина отклонения заявки (обязательно):');
+                if (reason === null) {
+                    return;
+                }
+                await FindSport.post(`/api/v1/provider/bookings/${id}/reject`, {reason});
+                FindSport.show(alertBox, 'Заявка отклонена, место освобождено.', 'success');
+            }
+            await loadBookings();
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    }
+
+    document.getElementById('reload-bookings').addEventListener('click', loadBookings);
+
     function offerRow(offer) {
         const index = document.querySelectorAll('#offers .offer').length;
         const row = el('div', {className: 'grid-3 offer', 'data-id': offer?.id ?? ''},
@@ -478,7 +545,7 @@
             document.getElementById('moderation-link').classList.toggle('hidden', !['MODERATOR', 'ADMIN'].includes(me.role));
             [profileForm.regionId, eventForm.regionId].forEach(select => regions.forEach(r => select.add(new Option(r.name, r.id))));
             [profileForm.sportIds, eventForm.sportIds].forEach(select => sports.forEach(s => select.add(new Option(s.name, s.id))));
-            await Promise.all([loadProfiles(), loadEvents()]);
+            await Promise.all([loadProfiles(), loadEvents(), loadBookings()]);
         } catch (error) {
             if (error.status === 401) {
                 window.location.replace('/login.html');

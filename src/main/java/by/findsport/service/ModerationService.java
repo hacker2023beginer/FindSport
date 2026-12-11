@@ -1,5 +1,6 @@
 package by.findsport.service;
 
+import by.findsport.domain.Address;
 import by.findsport.domain.CardStatus;
 import by.findsport.domain.Event;
 import by.findsport.domain.EventMedia;
@@ -13,7 +14,9 @@ import by.findsport.service.exception.ConflictException;
 import by.findsport.service.exception.NotFoundException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -42,6 +45,7 @@ public class ModerationService {
     private final EventMediaService media;
     private final ModerationChecks checks;
     private final ModerationAudit audit;
+    private final EventChangeNotifier changeNotifier;
     private final Clock clock;
 
     /** Нерассмотренные отправки, первыми — давно ожидающие. */
@@ -80,6 +84,10 @@ public class ModerationService {
             throw new ConflictException("Профиль организатора не подтвержден — сначала одобрите профиль поставщика");
         }
         Instant now = clock.instant();
+        boolean wasPublished = event.getStatus() == CardStatus.PUBLISHED;
+        OffsetDateTime previousStart = event.getStartsAt();
+        OffsetDateTime previousEnd = event.getEndsAt();
+        Address previousAddress = event.getAddress();
         submission.decide(ModerationDecision.APPROVED, null, moderator, now);
         writer.apply(event, snapshots.read(submission.getSnapshot(), EventCommand.class));
         media.publishPending(eventId, moderator);
@@ -89,7 +97,27 @@ public class ModerationService {
             event.setPublishedAt(now);
         }
         audit.approved(OBJECT, eventId, moderator);
+        if (wasPublished) {
+            notifyParticipants(event, previousStart, previousEnd, previousAddress);
+        }
         return event;
+    }
+
+    /**
+     * Изменение даты, времени или места у опубликованной карточки сообщается зарегистрированным
+     * участникам и подписчикам избранного (п. 4.9.8, 4.9.9).
+     */
+    private void notifyParticipants(Event event, OffsetDateTime previousStart, OffsetDateTime previousEnd,
+                                    Address previousAddress) {
+        boolean timeChanged = !Objects.equals(previousStart, event.getStartsAt())
+                || !Objects.equals(previousEnd, event.getEndsAt());
+        boolean placeChanged = !Objects.equals(previousAddress, event.getAddress());
+        if (!timeChanged && !placeChanged) {
+            return;
+        }
+        String changes = timeChanged && placeChanged ? "дату, время и место проведения"
+                : timeChanged ? "дату и время проведения" : "место проведения";
+        changeNotifier.notifyAboutChanges(event, changes);
     }
 
     /**

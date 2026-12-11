@@ -1,19 +1,24 @@
 package by.findsport.tools;
 
 import by.findsport.domain.Address;
+import by.findsport.domain.Booking;
 import by.findsport.domain.CardStatus;
 import by.findsport.domain.Event;
 import by.findsport.domain.EventOffer;
 import by.findsport.domain.EventType;
 import by.findsport.domain.LocalizedText;
+import by.findsport.domain.Notification;
+import by.findsport.domain.NotificationType;
 import by.findsport.domain.Provider;
 import by.findsport.domain.ProviderType;
 import by.findsport.domain.Region;
 import by.findsport.domain.Sport;
 import by.findsport.domain.User;
 import by.findsport.domain.UserRole;
+import by.findsport.repository.BookingRepository;
 import by.findsport.repository.EventOfferRepository;
 import by.findsport.repository.EventRepository;
+import by.findsport.repository.NotificationRepository;
 import by.findsport.repository.ProviderRepository;
 import by.findsport.repository.RegionRepository;
 import by.findsport.repository.SportRepository;
@@ -26,15 +31,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import static by.findsport.repository.EventSpecifications.SEAT_TAKING_STATUSES;
 
 /**
  * Генератор синтетического набора данных для проверки скорости поиска и каталога
@@ -52,6 +61,7 @@ class SeedConfiguration {
 @Component
 @ConditionalOnProperty(prefix = "findsport.tools.seed", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
+@Slf4j
 class SyntheticDataGenerator implements ApplicationRunner {
 
     private static final ZoneId ZONE = ZoneId.of("Europe/Minsk");
@@ -103,6 +113,8 @@ class SyntheticDataGenerator implements ApplicationRunner {
     private final RegionRepository regions;
     private final SportRepository sports;
     private final UserRepository users;
+    private final BookingRepository bookings;
+    private final NotificationRepository notifications;
     private final PasswordEncoder passwordEncoder;
     private final SeedProperties properties;
     private final Clock clock;
@@ -151,6 +163,64 @@ class SyntheticDataGenerator implements ApplicationRunner {
             }
         }
         persist(batch);
+        createDemoUserBookings(providerList);
+    }
+
+    /**
+     * Демонстрационный пользователь с заявками, избранным и уведомлениями (ТЗ п. 4.2.5, 4.2.11,
+     * 4.6.6): на нем проверяются кабинет пользователя, обработка заявок организатором и рассылка
+     * уведомлений при приемке.
+     */
+    private void createDemoUserBookings(List<Provider> providerList) {
+        if (properties.bookings() == 0 || providerList.isEmpty()) {
+            return;
+        }
+        User user = users.findByEmail(properties.user().toLowerCase()).orElseGet(() -> {
+            User created = new User(properties.user().toLowerCase(),
+                    passwordEncoder.encode(properties.password()), UserRole.USER);
+            created.setEmailVerified(true);
+            created.setDisplayName("Иван Иванов");
+            created.setPhone("+375291234567");
+            return users.save(created);
+        });
+        // Заявки демонстрационного пользователя относятся к мероприятиям первого поставщика:
+        // их видно в его кабинете (п. 4.6.7).
+        List<Event> published = events.findByProviderIdAndStatusOrderByIdAsc(
+                providerList.get(0).getId(), CardStatus.PUBLISHED);
+        log.info("Демонстрационные заявки: поставщик {}, опубликованных мероприятий {}",
+                providerList.get(0).getId(), published.size());
+        if (published.isEmpty()) {
+            return;
+        }
+        Random random = new Random(77);
+        int created = 0;
+        for (Event event : published) {
+            if (created >= properties.bookings()) {
+                break;
+            }
+            if (event.getOffers().isEmpty() || bookings.existsByEventIdAndUserIdAndStatusIn(
+                    event.getId(), user.getId(), SEAT_TAKING_STATUSES)) {
+                continue;
+            }
+            Booking booking = new Booking(event, user, event.getOffers().iterator().next(), "Иван Иванов");
+            booking.setContactPhone("+375291234567");
+            booking.setContactEmail(user.getEmail());
+            if (created % 3 == 2) {
+                booking.reject("Мест больше нет");
+            } else if (created % 3 == 1) {
+                booking.confirm();
+            }
+            bookings.save(booking);
+            if (created % 2 == 0) {
+                user.getFavoriteEvents().add(event);
+            }
+            notifications.save(new Notification(user, NotificationType.BOOKING_SUBMITTED,
+                    "Заявка на «" + event.getTitle().getRu() + "» принята",
+                    "Заявка отправлена организатору. Ожидайте подтверждения.",
+                    "/event.html?id=" + event.getId()));
+            created++;
+        }
+        users.save(user);
     }
 
     private void persist(List<Event> batch) {
@@ -161,8 +231,12 @@ class SyntheticDataGenerator implements ApplicationRunner {
         for (Event event : saved) {
             // Разброс цен: часть мероприятий бесплатна — фильтр «Только бесплатные» тоже проверяем.
             int price = event.getId() % 5 == 0 ? 0 : 15 + (int) (event.getId() % 85);
-            offers.save(new EventOffer(event, new LocalizedText("Участие", null),
-                    BigDecimal.valueOf(price)));
+            EventOffer offer = new EventOffer(event, new LocalizedText("Участие", null),
+                    BigDecimal.valueOf(price));
+            offers.save(offer);
+            // Предложение добавляется и в коллекцию карточки: в пределах одной транзакции
+            // карточка остается управляемой, и ее коллекция должна быть полной.
+            event.getOffers().add(offer);
         }
         batch.clear();
     }

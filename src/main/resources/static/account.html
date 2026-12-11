@@ -17,6 +17,9 @@
             <a href="#profile" class="active">Профиль</a>
             <a href="#settings">Настройки и согласия</a>
             <a href="#password">Смена пароля</a>
+            <a href="#bookings">Мои заявки</a>
+            <a href="#favorites">Избранное</a>
+            <a href="#notifications">Уведомления</a>
             <a href="/provider.html" id="provider-link" class="hidden">Кабинет поставщика</a>
             <a href="/moderation.html" id="moderation-link" class="hidden">Модерация</a>
             <button type="button" class="logout" id="logout">Выйти</button>
@@ -111,11 +114,38 @@
                     <button class="btn btn-primary" type="submit">Изменить пароль</button>
                 </form>
             </section>
+
+            <section class="card" id="bookings">
+                <h2>Мои заявки</h2>
+                <p class="muted">Заявки на мероприятия: история, статус и отмена (ТЗ п. 4.2.5, 4.6.6).</p>
+                <div id="bookings-alert" class="alert hidden" role="alert"></div>
+                <ul class="list" id="booking-list"></ul>
+            </section>
+
+            <section class="card" id="favorites">
+                <h2>Избранное</h2>
+                <p class="muted">Мероприятия, добавленные в избранное. О существенных изменениях приходит
+                    уведомление (ТЗ п. 4.9.8).</p>
+                <div id="favorites-alert" class="alert hidden" role="alert"></div>
+                <ul class="list" id="favorite-list"></ul>
+            </section>
+
+            <section class="card" id="notifications">
+                <h2>Уведомления</h2>
+                <p class="muted">Сообщения о заявках и изменениях карточек (ТЗ п. 4.2.11, 4.6.6).</p>
+                <div id="notifications-alert" class="alert hidden" role="alert"></div>
+                <div class="actions" style="margin-bottom: 12px">
+                    <span class="badge badge-amber" id="unread-badge">—</span>
+                    <button class="btn btn-outline btn-sm" type="button" id="read-all">Прочитать все</button>
+                </div>
+                <ul class="list" id="notification-list"></ul>
+            </section>
         </div>
     </div>
 </main>
 <script src="/js/api.js"></script>
 <script>
+    const {el} = FindSport;
     const ROLE_LABELS = {USER: 'Пользователь', PROVIDER: 'Организация или тренер', MODERATOR: 'Модератор', ADMIN: 'Администратор'};
     const DATE = {timeZone: 'Europe/Minsk', day: '2-digit', month: '2-digit', year: 'numeric'};
     const pageAlert = document.getElementById('page-alert');
@@ -163,6 +193,116 @@
         items.forEach(item => select.add(new Option(item.name, item.id)));
     }
 
+    /** История заявок: статус, отмена своей заявки (ТЗ п. 4.2.5, 4.6.6). */
+    async function loadBookings() {
+        const alertBox = document.getElementById('bookings-alert');
+        const list = document.getElementById('booking-list');
+        try {
+            const page = await FindSport.get('/api/v1/account/bookings?size=50');
+            if (!page.content.length) {
+                list.replaceChildren(el('li', {className: 'muted'}, 'Заявок пока нет.'));
+                return;
+            }
+            list.replaceChildren(...page.content.map(booking => {
+                const cancel = booking.cancelable
+                    ? el('button', {className: 'btn btn-outline btn-sm', type: 'button',
+                        onclick: async () => {
+                            try {
+                                await FindSport.post(`/api/v1/account/bookings/${booking.id}/cancel`);
+                                FindSport.show(alertBox, 'Заявка отменена.', 'success');
+                                await loadBookings();
+                            } catch (error) {
+                                FindSport.show(alertBox, error.message, 'error');
+                            }
+                        }}, 'Отменить')
+                    : null;
+                return el('li', {},
+                    el('div', {className: 'actions'},
+                        el('strong', {}, booking.eventTitle),
+                        el('span', {className: 'badge ' + badgeKind(booking.status)}, booking.statusLabel)),
+                    el('div', {className: 'muted'},
+                        `${booking.offerTitle} — ${booking.price} ${booking.currency} · ${FindSport.dateTime(booking.eventStartsAt)}`
+                        + (booking.rejectionReason ? ` · ${booking.rejectionReason}` : '')),
+                    cancel);
+            }));
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    }
+
+    function badgeKind(status) {
+        if (status === 'CONFIRMED') {
+            return 'badge-green';
+        }
+        return status === 'REJECTED' || status === 'CANCELLED_BY_USER' ? 'badge-amber' : 'badge-blue';
+    }
+
+    /** Избранное: карточки мероприятий и удаление из списка (ТЗ п. 4.9.8). */
+    async function loadFavorites() {
+        const alertBox = document.getElementById('favorites-alert');
+        const list = document.getElementById('favorite-list');
+        try {
+            const favorites = await FindSport.get('/api/v1/account/favorites');
+            if (!favorites.length) {
+                list.replaceChildren(el('li', {className: 'muted'}, 'Избранное пусто.'));
+                return;
+            }
+            list.replaceChildren(...favorites.map(item => el('li', {},
+                el('div', {className: 'actions'},
+                    el('a', {href: '/event.html?id=' + item.id}, item.title),
+                    el('button', {className: 'btn btn-outline btn-sm', type: 'button',
+                        onclick: async () => {
+                            try {
+                                await FindSport.del('/api/v1/account/favorites/' + item.id);
+                                await loadFavorites();
+                            } catch (error) {
+                                FindSport.show(alertBox, error.message, 'error');
+                            }
+                        }}, 'Убрать')),
+                el('div', {className: 'muted'},
+                    `${FindSport.dateTime(item.startsAt)} · ${[item.address.locality, item.address.street].filter(Boolean).join(', ')}`))));
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    }
+
+    /** Лента уведомлений и счетчик непрочитанных (ТЗ п. 4.2.11, 4.6.6). */
+    async function loadNotifications() {
+        const alertBox = document.getElementById('notifications-alert');
+        const list = document.getElementById('notification-list');
+        try {
+            const [page, unread] = await Promise.all([
+                FindSport.get('/api/v1/account/notifications?size=50'),
+                FindSport.get('/api/v1/account/notifications/unread-count')]);
+            document.getElementById('unread-badge').textContent = unread.count
+                ? `Непрочитанных: ${unread.count}` : 'Все уведомления прочитаны';
+            if (!page.content.length) {
+                list.replaceChildren(el('li', {className: 'muted'}, 'Уведомлений пока нет.'));
+                return;
+            }
+            list.replaceChildren(...page.content.map(item => el('li', {},
+                el('div', {className: 'actions'},
+                    el('strong', {}, item.title),
+                    item.read ? el('span', {className: 'badge'}, 'Прочитано')
+                        : el('span', {className: 'badge badge-amber'}, 'Новое')),
+                item.body ? el('div', {className: 'muted'}, item.body) : null,
+                el('div', {className: 'muted'}, FindSport.dateTime(item.createdAt)),
+                el('div', {className: 'actions'},
+                    item.link ? el('a', {href: item.link}, 'Перейти к мероприятию') : null,
+                    item.read ? null : el('button', {className: 'btn btn-outline btn-sm', type: 'button',
+                        onclick: async () => {
+                            try {
+                                await FindSport.post(`/api/v1/account/notifications/${item.id}/read`);
+                                await loadNotifications();
+                            } catch (error) {
+                                FindSport.show(alertBox, error.message, 'error');
+                            }
+                        }}, 'Прочитать')))));
+        } catch (error) {
+            FindSport.show(alertBox, error.message, 'error');
+        }
+    }
+
     (async () => {
         try {
             const [profile, regions, sports] = await Promise.all([
@@ -170,6 +310,7 @@
             fillOptions(profileForm.regionId, regions);
             fillOptions(profileForm.sportIds, sports);
             render(profile);
+            await Promise.all([loadBookings(), loadFavorites(), loadNotifications()]);
         } catch (error) {
             if (error.status === 401) {
                 window.location.replace('/login.html');
@@ -178,6 +319,15 @@
             FindSport.show(pageAlert, error.message, 'error');
         }
     })();
+
+    document.getElementById('read-all').addEventListener('click', async () => {
+        try {
+            await FindSport.post('/api/v1/account/notifications/read-all');
+            await loadNotifications();
+        } catch (error) {
+            FindSport.show(document.getElementById('notifications-alert'), error.message, 'error');
+        }
+    });
 
     FindSport.bindForm(profileForm, document.getElementById('profile-alert'), async data => {
         const profile = await FindSport.put('/api/v1/account/profile', {

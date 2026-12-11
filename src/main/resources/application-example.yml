@@ -109,6 +109,8 @@ findsport:
       events: ${SEED_EVENTS:2000}
       providers: ${SEED_PROVIDERS:20}
       password: ${SEED_PASSWORD:Seed-123}
+      user: ${SEED_USER:user@findsport.by}
+      bookings: ${SEED_BOOKINGS:6}
 
 logging:
   level:

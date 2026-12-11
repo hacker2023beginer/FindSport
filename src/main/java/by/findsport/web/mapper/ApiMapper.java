@@ -1,6 +1,7 @@
 package by.findsport.web.mapper;
 
 import by.findsport.domain.BaseEntity;
+import by.findsport.domain.Booking;
 import by.findsport.domain.CardStatus;
 import by.findsport.domain.Event;
 import by.findsport.domain.EventMedia;
@@ -9,6 +10,7 @@ import by.findsport.domain.EventOffer;
 import by.findsport.domain.Language;
 import by.findsport.domain.LocalizedText;
 import by.findsport.domain.MediaChange;
+import by.findsport.domain.Notification;
 import by.findsport.domain.Provider;
 import by.findsport.domain.ProviderModeration;
 import by.findsport.domain.Region;
@@ -22,6 +24,7 @@ import by.findsport.service.ProviderProfileView;
 import by.findsport.service.PublicEventCard;
 import by.findsport.web.dto.AddressDto;
 import by.findsport.web.dto.AdminUserResponse;
+import by.findsport.web.dto.BookingResponse;
 import by.findsport.web.dto.CurrentUserResponse;
 import by.findsport.web.dto.DictionaryItemResponse;
 import by.findsport.web.dto.EventDetailsResponse;
@@ -33,6 +36,7 @@ import by.findsport.web.dto.ModerationCheckResponse;
 import by.findsport.web.dto.ModerationHistoryItemResponse;
 import by.findsport.web.dto.ModerationQueueItemResponse;
 import by.findsport.web.dto.ModerationReviewResponse;
+import by.findsport.web.dto.NotificationResponse;
 import by.findsport.web.dto.OfferResponse;
 import by.findsport.web.dto.ProfileResponse;
 import by.findsport.web.dto.ProviderEventResponse;
@@ -330,6 +334,44 @@ public final class ApiMapper {
 
     public static CurrentUserResponse currentUser(User user) {
         return new CurrentUserResponse(user.getId(), user.getEmail(), user.getRole(), user.getDisplayName());
+    }
+
+    /**
+     * Заявка в кабинете пользователя или организатора (ТЗ п. 4.2.9–4.2.10).
+     * Ожидает карточку с загруженным мероприятием и предложением.
+     */
+    public static BookingResponse booking(Booking booking, Language language) {
+        Event event = booking.getEvent();
+        EventOffer offer = booking.getOffer();
+        return new BookingResponse(
+                booking.getId(),
+                event.getId(),
+                event.getTitle().get(language),
+                event.getStartsAt() == null ? null : event.getStartsAt().toString(),
+                offer.getId(),
+                offer.getTitle().get(language),
+                offer.getPrice(),
+                EventOffer.CURRENCY,
+                booking.getStatus().name(),
+                BookingStatusLabels.label(booking.getStatus(), language),
+                booking.getContactName(),
+                booking.getContactPhone(),
+                booking.getContactEmail(),
+                booking.getRejectionReason(),
+                booking.getCreatedAt(),
+                booking.isCancelable());
+    }
+
+    /** Уведомление пользователя (ТЗ п. 4.6.6). */
+    public static NotificationResponse notification(Notification notification) {
+        return new NotificationResponse(
+                notification.getId(),
+                notification.getType().name(),
+                notification.getTitle(),
+                notification.getBody(),
+                notification.getLink(),
+                notification.getCreatedAt(),
+                notification.isRead());
     }
 
     /** Ожидает пользователя с загруженными регионом и интересами ({@code findWithProfileByEmail}). */

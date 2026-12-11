@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Мероприятие — FindSport</title>
+    <title>Карточка мероприятия — FindSport</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/css/app.css">
 </head>
@@ -26,12 +26,13 @@
                 <section class="card"><h2>Описание</h2><p id="description" style="white-space: pre-line"></p></section>
                 <section class="card"><h2>Условия участия</h2><p id="conditions" style="white-space: pre-line"></p>
                     <div id="program-block" class="hidden"><h2>Программа</h2><p id="program" style="white-space: pre-line"></p></div></section>
-                <section class="card hidden" id="files-card"><h2>Документы и видео</h2><ul class="list" id="files"></ul></section>
+                <section class="card hidden" id="files-card"><h2>Файлы к мероприятию</h2><ul class="list" id="files"></ul></section>
             </div>
             <aside class="card">
                 <dl class="facts" id="facts"></dl>
-                <h2 style="margin-top: 20px">Стоимость</h2>
+                <h2 style="margin-top: 20px">Стоимость участия</h2>
                 <ul class="list" id="offers"></ul>
+                <div id="booking-block" style="margin-top: 20px"></div>
             </aside>
         </div>
     </article>
@@ -42,62 +43,150 @@
 
     (async () => {
         const id = FindSport.param('id');
-        // Возврат к результатам поиска сохраняет примененные фильтры (ТЗ п. 4.3.5, 4.7.9).
+        // Возврат к выдаче каталога с теми же фильтрами: параметры сохраняются в URL (п. 4.3.5, 4.7.9).
         const back = FindSport.param('back');
         if (back) {
             const link = document.getElementById('back-link');
             link.href = '/catalog.html' + (back.startsWith('?') ? back : '?' + back);
             document.getElementById('back-to-catalog').classList.remove('hidden');
         }
+        let event;
         try {
-            const event = await FindSport.get('/api/v1/events/' + encodeURIComponent(id));
-            document.title = event.title + ' — FindSport';
-            document.getElementById('title').textContent = event.title;
-            document.getElementById('organizer').textContent = 'Организатор: ' + event.organizer.name;
-            document.getElementById('badges').replaceChildren(
-                ...event.sports.map(sport => el('span', {className: 'badge badge-blue'}, sport.name)),
-                el('span', {className: 'badge ' + (event.registrationOpen ? 'badge-green' : 'badge-amber')},
-                    event.registrationOpen ? 'Регистрация открыта' : 'Регистрация закрыта'));
-            document.getElementById('description').textContent = event.description;
-            document.getElementById('conditions').textContent = event.conditions;
-            if (event.program) {
-                document.getElementById('program').textContent = event.program;
-                document.getElementById('program-block').classList.remove('hidden');
-            }
-            const address = event.address;
-            const facts = [
-                ['Начало', FindSport.dateTime(event.startsAt)],
-                ['Окончание', event.endsAt ? FindSport.dateTime(event.endsAt) : null],
-                ['Место', [address.region, address.district, address.locality, address.street, address.building].filter(Boolean).join(', ')],
-                ['Возраст', event.ageMin || event.ageMax ? `${event.ageMin ?? 0}–${event.ageMax ?? '…'} лет` : null],
-                ['Уровень', event.skillLevel],
-                ['Свободных мест', event.freeSeats ?? (event.participantLimit ? null : 'без ограничения')],
-                ['Регистрация до', event.registrationDeadline ? FindSport.dateTime(event.registrationDeadline) : null],
-                ['Телефон', event.contactPhone], ['E-mail', event.contactEmail]
-            ].filter(([, value]) => value !== null && value !== undefined && value !== '');
-            document.getElementById('facts').replaceChildren(...facts.flatMap(([term, value]) =>
-                [el('dt', {}, term), el('dd', {}, String(value))]));
-            document.getElementById('offers').replaceChildren(...event.offers.map(offer =>
-                el('li', {}, el('span', {}, offer.title), el('strong', {}, `${offer.price} ${offer.currency}`))));
-
-            const images = event.media.filter(m => m.type === 'IMAGE');
-            document.getElementById('gallery').replaceChildren(...(images.length
-                ? images.map(image => el('a', {href: image.url, target: '_blank', rel: 'noopener'},
-                    el('img', {src: image.url, alt: event.title, loading: 'lazy'})))
-                : [el('div', {className: 'placeholder', role: 'img', 'aria-label': 'Фото не добавлено'}, 'FindSport')]));
-            const files = event.media.filter(m => m.type !== 'IMAGE');
-            if (files.length) {
-                document.getElementById('files').replaceChildren(...files.map(file => el('li', {},
-                    el('a', {href: file.url, target: '_blank', rel: 'noopener'},
-                        file.type === 'DOCUMENT' ? file.fileName : 'Видео на Google Drive'))));
-                document.getElementById('files-card').classList.remove('hidden');
-            }
-            document.getElementById('event').classList.remove('hidden');
+            event = await FindSport.get('/api/v1/events/' + encodeURIComponent(id));
         } catch (error) {
             FindSport.show(document.getElementById('page-alert'), error.status === 404
-                ? 'Мероприятие не найдено или еще не опубликовано' : error.message, 'error');
+                ? 'Мероприятие не найдено: возможно, карточка снята с публикации или ссылка устарела.' : error.message, 'error');
+            return;
         }
+        document.title = event.title + ' — FindSport';
+        document.getElementById('title').textContent = event.title;
+        document.getElementById('organizer').textContent = 'Организатор: ' + event.organizer.name;
+        document.getElementById('badges').replaceChildren(
+            ...event.sports.map(sport => el('span', {className: 'badge badge-blue'}, sport.name)),
+            el('span', {className: 'badge ' + (event.registrationOpen ? 'badge-green' : 'badge-amber')},
+                event.registrationOpen ? 'Приём заявок открыт' : 'Приём заявок закрыт'));
+        document.getElementById('description').textContent = event.description;
+        document.getElementById('conditions').textContent = event.conditions;
+        if (event.program) {
+            document.getElementById('program').textContent = event.program;
+            document.getElementById('program-block').classList.remove('hidden');
+        }
+        const address = event.address;
+        const facts = [
+            ['Начало', FindSport.dateTime(event.startsAt)],
+            ['Окончание', event.endsAt ? FindSport.dateTime(event.endsAt) : null],
+            ['Место', [address.region, address.district, address.locality, address.street, address.building].filter(Boolean).join(', ')],
+            ['Возраст', event.ageMin || event.ageMax ? `${event.ageMin ?? 0}–${event.ageMax ?? '∞'} лет` : null],
+            ['Уровень', event.skillLevel],
+            ['Свободных мест', event.freeSeats ?? (event.participantLimit ? null : 'Без ограничения')],
+            ['Регистрация до', event.registrationDeadline ? FindSport.dateTime(event.registrationDeadline) : null],
+            ['Телефон', event.contactPhone], ['E-mail', event.contactEmail]
+        ].filter(([, value]) => value !== null && value !== undefined && value !== '');
+        document.getElementById('facts').replaceChildren(...facts.flatMap(([term, value]) =>
+            [el('dt', {}, term), el('dd', {}, String(value))]));
+        document.getElementById('offers').replaceChildren(...event.offers.map(offer =>
+            el('li', {}, el('span', {}, offer.title), el('strong', {}, `${offer.price} ${offer.currency}`))));
+
+        const images = event.media.filter(m => m.type === 'IMAGE');
+        document.getElementById('gallery').replaceChildren(...(images.length
+            ? images.map(image => el('a', {href: image.url, target: '_blank', rel: 'noopener'},
+                el('img', {src: image.url, alt: event.title, loading: 'lazy'})))
+            : [el('div', {className: 'placeholder', role: 'img', 'aria-label': 'Фото мероприятия отсутствует'}, 'FindSport')]));
+        const files = event.media.filter(m => m.type !== 'IMAGE');
+        if (files.length) {
+            document.getElementById('files').replaceChildren(...files.map(file => el('li', {},
+                el('a', {href: file.url, target: '_blank', rel: 'noopener'},
+                    file.type === 'DOCUMENT' ? file.fileName : 'Ссылка на видео Google Drive'))));
+            document.getElementById('files-card').classList.remove('hidden');
+        }
+        document.getElementById('event').classList.remove('hidden');
+
+        await renderBooking(event);
     })();
+
+    /**
+     * Блок участия: заявка на мероприятие (ТЗ п. 4.9.3, 4.2.9) и добавление в избранное (п. 4.9.8).
+     * Гостю предлагается войти: заявку подает только авторизованный пользователь.
+     */
+    async function renderBooking(event) {
+        const block = document.getElementById('booking-block');
+        let profile = null;
+        try {
+            profile = await FindSport.get('/api/v1/account/profile');
+        } catch (error) {
+            if (error.status !== 401) {
+                FindSport.show(document.getElementById('page-alert'), error.message, 'error');
+                return;
+            }
+            block.replaceChildren(el('p', {className: 'muted'},
+                'Войдите, чтобы подать заявку на участие и добавить мероприятие в избранное.'),
+                el('a', {className: 'btn btn-primary', href: '/login.html'}, 'Войти'));
+            return;
+        }
+        const favorites = await FindSport.get('/api/v1/account/favorites');
+        const inFavorites = favorites.some(item => item.id === event.id);
+
+        const alertBox = el('div', {className: 'alert hidden', role: 'alert'});
+        const offerSelect = el('select', {id: 'booking-offer', name: 'offerId'},
+            ...event.offers.map(offer => el('option', {value: offer.id},
+                `${offer.title} — ${offer.price} ${offer.currency}`)));
+        const nameInput = el('input', {id: 'booking-name', name: 'contactName', type: 'text', maxlength: '100',
+            value: profile.displayName || ''});
+        const phoneInput = el('input', {id: 'booking-phone', name: 'contactPhone', type: 'tel',
+            placeholder: '+375291234567', value: profile.phone || ''});
+        const emailInput = el('input', {id: 'booking-email', name: 'contactEmail', type: 'email',
+            value: profile.email || ''});
+        const submit = el('button', {className: 'btn btn-primary', type: 'submit'}, 'Подать заявку');
+        const form = el('form', {id: 'booking-form', novalidate: true},
+            el('h2', {}, 'Участие'),
+            alertBox,
+            event.registrationOpen ? null : el('p', {className: 'muted'},
+                'Регистрация закрыта: заявки не принимаются.'),
+            el('div', {className: 'field'},
+                el('label', {for: 'booking-offer'}, 'Вариант участия'),
+                offerSelect),
+            el('div', {className: 'field'},
+                el('label', {for: 'booking-name'}, 'Имя'),
+                nameInput),
+            el('div', {className: 'field'},
+                el('label', {for: 'booking-phone'}, 'Телефон'),
+                el('span', {className: 'hint'}, 'Формат +375XXXXXXXXX. Укажите телефон или e-mail для связи.'),
+                phoneInput),
+            el('div', {className: 'field'},
+                el('label', {for: 'booking-email'}, 'Электронная почта'),
+                emailInput),
+            event.registrationOpen ? submit : null);
+
+        const favoriteButton = el('button', {className: 'btn btn-outline', type: 'button'},
+            inFavorites ? 'Убрать из избранного' : 'Добавить в избранное');
+        favoriteButton.addEventListener('click', async () => {
+            try {
+                if (inFavorites) {
+                    await FindSport.del('/api/v1/account/favorites/' + event.id);
+                } else {
+                    await FindSport.post('/api/v1/account/favorites/' + event.id);
+                }
+                location.reload();
+            } catch (error) {
+                FindSport.show(alertBox, error.message, 'error');
+            }
+        });
+
+        block.replaceChildren(form, favoriteButton);
+        if (!event.registrationOpen) {
+            return;
+        }
+        FindSport.bindForm(form, alertBox, async data => {
+            const booking = await FindSport.post('/api/v1/events/' + event.id + '/bookings', {
+                offerId: Number(data.get('offerId')),
+                contactName: data.get('contactName'),
+                contactPhone: data.get('contactPhone') || null,
+                contactEmail: data.get('contactEmail') || null
+            });
+            FindSport.show(alertBox, `Заявка отправлена организатору. Статус: ${booking.statusLabel}.`, 'success');
+            submit.disabled = true;
+        });
+    }
 </script>
 </body>
 </html>

@@ -10,9 +10,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param events    число создаваемых мероприятий
  * @param providers число создаваемых профилей поставщиков
  * @param password  пароль учетных записей поставщиков
+ * @param user      e-mail демонстрационного пользователя с заявками, избранным и уведомлениями
+ * @param bookings  число заявок демонстрационного пользователя
  */
 @ConfigurationProperties(prefix = "findsport.tools.seed")
-public record SeedProperties(boolean enabled, int events, int providers, String password) {
+public record SeedProperties(boolean enabled, int events, int providers, String password, String user, int bookings) {
 
     public SeedProperties {
         if (events < 0) {
@@ -23,6 +25,12 @@ public record SeedProperties(boolean enabled, int events, int providers, String 
         }
         if (password == null || password.isBlank()) {
             password = "Seed-123";
+        }
+        if (user == null || user.isBlank()) {
+            user = "user@findsport.by";
+        }
+        if (bookings < 0) {
+            bookings = 0;
         }
     }
 }

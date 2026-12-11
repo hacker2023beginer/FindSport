@@ -25,6 +25,7 @@ import by.findsport.repository.EventOfferRepository;
 import by.findsport.repository.EventRepository;
 import by.findsport.repository.EventSpecifications;
 import by.findsport.repository.LocalityRepository;
+import by.findsport.repository.NotificationRepository;
 import by.findsport.repository.ProviderModerationRepository;
 import by.findsport.repository.ProviderRepository;
 import by.findsport.repository.RegionRepository;
@@ -58,7 +59,7 @@ class FindSportApplicationTests {
     private static final List<String> EXPECTED_TABLES = List.of(
             "region", "sport", "users", "user_sport_interest", "provider", "provider_sport",
             "event", "event_sport", "event_offer", "event_media", "user_favorite_event",
-            "booking", "event_moderation", "user_token", "provider_moderation", "locality");
+            "booking", "event_moderation", "user_token", "provider_moderation", "locality", "notification");
 
     @Autowired
     private ApplicationContext context;
@@ -92,7 +93,7 @@ class FindSportApplicationTests {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(applied).allMatch(info -> info.getState() == MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
 
@@ -108,7 +109,8 @@ class FindSportApplicationTests {
         List<Class<?>> repositoryTypes = List.of(RegionRepository.class, SportRepository.class, UserRepository.class,
                 ProviderRepository.class, EventRepository.class, EventOfferRepository.class,
                 EventMediaRepository.class, BookingRepository.class, EventModerationRepository.class,
-                UserTokenRepository.class, ProviderModerationRepository.class, LocalityRepository.class);
+                UserTokenRepository.class, ProviderModerationRepository.class, LocalityRepository.class,
+                NotificationRepository.class);
 
         assertThat(context.getBeansOfType(Repository.class)).hasSize(repositoryTypes.size());
         repositoryTypes.forEach(type -> assertThat(context.getBean(type)).isNotNull());

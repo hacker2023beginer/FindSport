@@ -2,6 +2,7 @@ package by.findsport.repository;
 
 import by.findsport.domain.User;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -22,6 +24,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findWithProfileByEmail(String email);
 
     Page<User> findAllByOrderByIdAsc(Pageable pageable);
+
+    /** Подписчики избранного: им сообщают о существенных изменениях карточки (п. 4.9.8). */
+    @Query("select u from User u join u.favoriteEvents e where e.id = :eventId")
+    List<User> findByFavoriteEventId(@Param("eventId") Long eventId);
 
     /**
      * Атомарно увеличивает счетчик неуспешных входов (п. 4.2.3): параллельные попытки
