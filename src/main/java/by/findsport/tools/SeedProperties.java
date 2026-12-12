@@ -12,9 +12,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param password  пароль учетных записей поставщиков
  * @param user      e-mail демонстрационного пользователя с заявками, избранным и уведомлениями
  * @param bookings  число заявок демонстрационного пользователя
+ * @param moderator e-mail демонстрационного модератора
+ * @param reviews   число создаваемых отзывов
  */
 @ConfigurationProperties(prefix = "findsport.tools.seed")
-public record SeedProperties(boolean enabled, int events, int providers, String password, String user, int bookings) {
+public record SeedProperties(boolean enabled, int events, int providers, String password, String user, int bookings,
+                              String moderator, int reviews) {
 
     public SeedProperties {
         if (events < 0) {
@@ -31,6 +34,12 @@ public record SeedProperties(boolean enabled, int events, int providers, String 
         }
         if (bookings < 0) {
             bookings = 0;
+        }
+        if (moderator == null || moderator.isBlank()) {
+            moderator = "moderator@findsport.by";
+        }
+        if (reviews < 0) {
+            reviews = 0;
         }
     }
 }

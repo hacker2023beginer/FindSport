@@ -111,6 +111,8 @@ findsport:
       password: ${SEED_PASSWORD:Seed-123}
       user: ${SEED_USER:user@findsport.by}
       bookings: ${SEED_BOOKINGS:6}
+      moderator: ${SEED_MODERATOR:moderator@findsport.by}
+      reviews: ${SEED_REVIEWS:12}
 
 # Показатели состояния приложения и мониторинг (ТЗ п. 4.12.8).
 # Служебные точки доступны по /actuator/health, остальные — только администратору.

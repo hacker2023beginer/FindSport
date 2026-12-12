@@ -11,6 +11,10 @@ public interface ProviderRepository extends JpaRepository<Provider, Long> {
     @EntityGraph(attributePaths = {"region", "sports"})
     List<Provider> findByOwnerIdOrderByIdDesc(Long ownerId);
 
+    /** Профиль поставщика по владельцу и названию — поиск уже созданного профиля (генератор данных). */
+    @EntityGraph(attributePaths = {"region", "sports"})
+    Optional<Provider> findByOwnerIdAndNameRu(Long ownerId, String nameRu);
+
     @EntityGraph(attributePaths = {"owner", "region", "sports"})
     Optional<Provider> findWithDetailsById(Long id);
 }

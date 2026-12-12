@@ -105,8 +105,20 @@ mvn clean package
 Генератор включается только явным признаком и не влияет на обычную работу:
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.arguments="--findsport.tools.seed.enabled=true --findsport.tools.seed.events=2000 --findsport.tools.seed.bookings=12"
+mvn spring-boot:run -Dspring-boot.run.arguments="--findsport.tools.seed.enabled=true --findsport.tools.seed.events=2000 --findsport.tools.seed.reviews=12"
 ```
 
-Демонстрационный пользователь: `user@findsport.by` / `Seed-123` — с заявками, избранным
-и уведомлениями; поставщики: `seed-provider-N@example.by` / `Seed-123`.
+Набор повторяет пользовательские сценарии: опубликованные мероприятия (в том числе с закрытым приемом
+заявок и истекшим сроком регистрации), черновик и карточка на модерации, заявки во всех статусах,
+отзывы (опубликованные и ожидающие решения), избранное и уведомления.
+
+Демонстрационные учетные записи (пароль `Seed-123`): `user@findsport.by` — пользователь,
+`moderator@findsport.by` — модератор, `seed-provider-0@example.by` … `seed-provider-19@example.by` —
+поставщики, `admin@findsport.by` — администратор (создается по `ADMIN_EMAIL`/`ADMIN_PASSWORD`).
+
+Повторный запуск генератора не дублирует данные: мероприятия и отзывы создаются, только если их
+еще нет. Для полностью чистого демо-стенда удалите том базы данных:
+
+```bash
+docker compose down -v && docker compose up -d
+```
