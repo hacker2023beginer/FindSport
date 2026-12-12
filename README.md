@@ -21,7 +21,43 @@
 - Резервное копирование и восстановление: `documentation/Backup_Restore.md`
 - Техническое задание: `documentation/FindSport_Professional_TZ_.docx`
 
-## Запуск
+## Быстрый старт: готовый прототип
+
+Стенд поднимается одной командой и сразу наполнен данными: каталог, поставщики, заявки,
+отзывы, уведомления и демонстрационные учётные записи.
+
+```bash
+# Linux / macOS
+bash scripts/run_prototype.sh
+
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts\run_prototype.ps1
+```
+
+Или напрямую через Docker Compose:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build
+```
+
+| Что | Адрес |
+|---|---|
+| Приложение | http://localhost:8080 |
+| Документация API | http://localhost:8080/swagger-ui.html |
+| Почта (Mailpit) | http://localhost:8025 |
+
+Демонстрационные учётные записи (пароль `Seed-123`):
+
+| Учётная запись | Роль | Что показывает |
+|---|---|---|
+| `user@findsport.by` | Пользователь | Заявки, избранное, уведомления, свои отзывы |
+| `moderator@findsport.by` | Модератор | Очередь карточек и отзывов, Diff-режим, журнал решений |
+| `seed-provider-0@example.by` … `seed-provider-19@example.by` | Поставщик | Кабинет поставщика, карточки, заявки участников |
+| `admin@findsport.by` | Администратор | Панель показателей, реестры, экспорт CSV, настройки |
+
+Остановить стенд: `docker compose -f docker-compose.yml -f docker-compose.prototype.yml down`.
+
+## Запуск без Docker
 
 ```bash
 cp src/main/resources/application-example.yml src/main/resources/application.yml
@@ -45,6 +81,10 @@ ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='Admin-pass-2026' mvn spring-boot:
 
 `ADMIN_EMAIL`/`ADMIN_PASSWORD` нужны только при первом запуске: создается первичный администратор,
 который назначает роли модератора и администратора (`/api/v1/admin/users`).
+
+В режиме прототипа данные генерируются автоматически при первом запуске (`SEED_ENABLED=true`
+по умолчанию). В промышленной среде генератор выключают: `SEED_ENABLED=false` — подробности
+в `documentation/Deployment.md`.
 
 ## Публикация карточек
 

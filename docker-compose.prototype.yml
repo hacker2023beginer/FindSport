@@ -1,0 +1,41 @@
+# Прототип FindSport: полный стенд одной командой.
+#   docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build
+# Приложение — http://localhost:8080, почта (Mailpit) — http://localhost:8025.
+# Набор данных включен: каталог, поставщики, заявки, отзывы и демонстрационные учетные записи.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: findsport-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-findsport}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-findsport}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-findsport_dev}
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      # Демонстрационные данные: прототип должен быть готов к показу сразу после запуска.
+      FINDSPORT_TOOLS_SEED_ENABLED: "true"
+      FINDSPORT_TOOLS_SEED_EVENTS: "${SEED_EVENTS:-300}"
+      FINDSPORT_TOOLS_SEED_PROVIDERS: "${SEED_PROVIDERS:-20}"
+      FINDSPORT_TOOLS_SEED_BOOKINGS: "${SEED_BOOKINGS:-6}"
+      FINDSPORT_TOOLS_SEED_REVIEWS: "${SEED_REVIEWS:-12}"
+      FINDSPORT_BOOTSTRAP_ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@findsport.by}"
+      FINDSPORT_BOOTSTRAP_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-Admin-pass-2026}"
+      FINDSPORT_UPLOADS_STORAGE_DIR: /var/lib/findsport/uploads
+      FINDSPORT_AUTH_PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8080}"
+      FINDSPORT_AUTH_MAIL_FROM: "${MAIL_FROM:-no-reply@findsport.by}"
+      TZ: Europe/Minsk
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - uploads:/var/lib/findsport/uploads
+
+volumes:
+  uploads:
+    name: findsport-uploads

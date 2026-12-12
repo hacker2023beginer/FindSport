@@ -9,11 +9,22 @@
 | Объект | Назначение |
 |---|---|
 | Исходный код и миграции | ветка `feature_task_prototype_week9`, каталог `src/main/resources/db/migration` (V1–V10) |
-| Сборка | `pom.xml`, Maven 3.9+, JDK 21 |
-| Контейнеры | `docker-compose.yml`: PostgreSQL 17 и Mailpit |
-| Скрипты обслуживания | `scripts/backup.sh`, `scripts/restore.sh`, `scripts/load-test.js`, `scripts/check_static_js.py` |
+| Сборка | `pom.xml`, Maven 3.9+, JDK 21; многостадийная сборка образа — `Dockerfile` |
+| Контейнеры | `docker-compose.yml`: PostgreSQL 17 и Mailpit; `docker-compose.prototype.yml` — стенд прототипа с приложением |
+| Скрипты обслуживания | `scripts/backup.sh`, `scripts/restore.sh`, `scripts/load-test.js`, `scripts/check_static_js.py`, `scripts/make_presentation.py` |
+| Скрипты запуска прототипа | `scripts/run_prototype.sh`, `scripts/run_prototype.ps1` |
 | Конфигурация | `src/main/resources/application-example.yml` — образец с перечнем параметров |
 | Документация | `documentation/`: руководства, спецификация API, отчеты по неделям, протоколы приемки |
+
+### Готовый прототип
+
+```bash
+bash scripts/run_prototype.sh          # Linux / macOS
+powershell -ExecutionPolicy Bypass -File scripts\run_prototype.ps1   # Windows
+```
+
+Стенд поднимает PostgreSQL, Mailpit и приложение в контейнере и наполняет базу
+демонстрационными данными; адреса и учетные записи — в `README.md`.
 
 ## 2. Развертывание в тестовой среде
 
@@ -42,12 +53,19 @@ export PUBLIC_BASE_URL=https://findsport.by
 export SESSION_COOKIE_SECURE=true
 export ADMIN_EMAIL='<первичный администратор>' ADMIN_PASSWORD='<пароль>'
 export UPLOADS_DIR=/var/lib/findsport/uploads
+# Демонстрационные данные в промышленной среде не создаются.
+export SEED_ENABLED=false
 
 java -jar findsport-0.0.1-SNAPSHOT.jar \
   --spring.datasource.url="jdbc:postgresql://${DB_HOST}:5432/${DB_NAME}" \
   --spring.datasource.username="${DB_USER}" --spring.datasource.password="${DB_PASSWORD}" \
   --spring.mail.host="${MAIL_HOST}" --spring.mail.port="${MAIL_PORT}"
 ```
+
+> **Важно:** в конфигурации-образце (`application-example.yml`) генератор демонстрационных данных
+> включён по умолчанию — так прототип готов к показу сразу после запуска. В промышленной
+> среде обязательно задайте `SEED_ENABLED=false`, иначе в базу попадут синтетические
+> мероприятия, поставщики и демонстрационные учетные записи.
 
 Требования к среде:
 

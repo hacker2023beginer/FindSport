@@ -1,0 +1,13 @@
+# Контекст сборки образа: только исходники и конфигурация сборки.
+target/
+.git/
+.gitignore
+backups/
+data/
+documentation/
+design/
+scripts/
+*.md
+!README.md
+.idea/
+*.iml

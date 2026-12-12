@@ -411,9 +411,13 @@ class SyntheticDataGenerator implements ApplicationRunner {
             return;
         }
         // Заявки демонстрационного пользователя относятся к мероприятиям первого поставщика:
-        // их видно в его кабинете (п. 4.6.7).
+        // их видно в его кабинете (п. 4.6.7). Если у него нет опубликованных карточек —
+        // берём любые опубликованные, чтобы демонстрация была возможна в любой базе.
         List<Event> published = events.findByProviderIdAndStatusOrderByIdAsc(
                 providerList.get(0).getId(), CardStatus.PUBLISHED);
+        if (published.isEmpty()) {
+            published = events.findAll(EventSpecifications.published(), PageRequest.of(0, 50)).getContent();
+        }
         if (published.isEmpty()) {
             return;
         }
