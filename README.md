@@ -5,6 +5,8 @@
 ## Документация
 
 - Отчёт по проекту за недели 1–9: `documentation/FindSport_Report_Weeks_1-9.pdf` (исходный макет — `documentation/report/`)
+- Презентация по итогам проекта (14 слайдов): `documentation/FindSport_Report_Weeks_1-9.pptx`
+  (сборка — `python scripts/make_presentation.py`)
 - Итоговый отчёт о выполненных работах: `documentation/Final_Report_Weeks_1-9.md`
 - Ретроспектива проекта: соответствие ТЗ, команда и ресурсы, узкие места, приёмка по билдам: `documentation/Retrospective_Weeks_1-9.md`
 - Акт приёмки: `documentation/Acceptance_Act.md`
