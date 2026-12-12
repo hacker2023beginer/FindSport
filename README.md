@@ -6,6 +6,7 @@
 
 - Отчёт по проекту за недели 1–9: `documentation/FindSport_Report_Weeks_1-9.pdf` (исходный макет — `documentation/report/`)
 - Итоговый отчёт о выполненных работах: `documentation/Final_Report_Weeks_1-9.md`
+- Ретроспектива проекта: соответствие ТЗ, команда и ресурсы, узкие места, приёмка по билдам: `documentation/Retrospective_Weeks_1-9.md`
 - Акт приёмки: `documentation/Acceptance_Act.md`
 - Руководство пользователя: `documentation/User_Guide.md`
 - Руководство администратора: `documentation/Admin_Guide.md`
