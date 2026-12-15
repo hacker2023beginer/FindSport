@@ -32,7 +32,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Иван Иванов", "+375291234567", "ivan@example.by")))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("SUBMITTED"))
                 .andExpect(jsonPath("$.statusLabel").value("Отправлена"))
                 .andExpect(jsonPath("$.eventTitle").value("Открытый забег"))
@@ -53,7 +53,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(bookingJson(offerId, "Иван Иванов", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
 
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -72,7 +72,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Первый участник", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
 
         // Второй участник не попадает на последнее место (п. 4.9.7)
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(SECOND_USER))
@@ -90,7 +90,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(SECOND_USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Второй участник", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -117,7 +117,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Иван Иванов", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         long bookingId = ownBookingId();
 
         mvc.perform(get("/api/v1/provider/bookings").with(as(PROVIDER)))
@@ -140,7 +140,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(SECOND_USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Пётр Петров", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         long secondBookingId = bookingIdOf(SECOND_USER);
         mvc.perform(post("/api/v1/provider/bookings/{id}/reject", secondBookingId).with(as(PROVIDER))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Мест больше нет\"}"))
@@ -162,7 +162,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Иван Иванов", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         long bookingId = ownBookingId();
 
         mvc.perform(post("/api/v1/account/bookings/{id}/cancel", bookingId).with(as(SECOND_USER)))
@@ -204,7 +204,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Иван Иванов", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/account/notifications/unread-count").with(as(USER)))
                 .andExpect(status().isOk())
@@ -231,7 +231,7 @@ class BookingApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/bookings", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingJson(offerId, "Иван Иванов", "+375291234567", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         mvc.perform(post("/api/v1/account/favorites/{id}", eventId).with(as(SECOND_USER)))
                 .andExpect(status().isNoContent());
 

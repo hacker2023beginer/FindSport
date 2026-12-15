@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -22,8 +23,16 @@ class PublicFormRateLimitFilterTests {
     private final PublicFormRateLimitFilter filter = new PublicFormRateLimitFilter(
             new AuthProperties(5, Duration.ofMinutes(15), Duration.ofMinutes(30), Duration.ofHours(24),
                     Duration.ofHours(1), "http://localhost", "no-reply@findsport.by",
+                    "test-mfa-encryption-key-32-bytes",
                     new AuthProperties.PublicForms(5, Duration.ofMinutes(1), Duration.ofHours(1))),
-            clock, new ObjectMapper(), mock(SecurityAudit.class));
+            clock, new ObjectMapper(), mock(SecurityAudit.class), messageSource());
+
+    private static ResourceBundleMessageSource messageSource() {
+        ResourceBundleMessageSource ms = new ResourceBundleMessageSource();
+        ms.setBasename("messages");
+        ms.setDefaultEncoding("UTF-8");
+        return ms;
+    }
 
     @Test
     void sixthRequestWithinMinuteBlocksFormForAnHour() throws Exception {

@@ -1,191 +1,122 @@
 # FindSport
 
-Веб-платформа поиска спортивных мероприятий на территории Республики Беларусь.
+Веб-платформа поиска спортивных мероприятий, клубов, спортивных организаций и тренеров на территории Республики Беларусь.
 
-## Документация
+## Архитектура и технологический стек
 
-- Отчёт по проекту за недели 1–9: `documentation/FindSport_Report_Weeks_1-9.pdf` (исходный макет — `documentation/report/`)
-- Презентация по итогам проекта (14 слайдов): `documentation/FindSport_Report_Weeks_1-9.pptx`
-  (сборка — `python scripts/make_presentation.py`)
-- Итоговый отчёт о выполненных работах: `documentation/Final_Report_Weeks_1-9.md`
-- Ретроспектива проекта: соответствие ТЗ, команда и ресурсы, узкие места, приёмка по билдам: `documentation/Retrospective_Weeks_1-9.md`
-- Акт приёмки: `documentation/Acceptance_Act.md`
-- Руководство пользователя: `documentation/User_Guide.md`
-- Руководство администратора: `documentation/Admin_Guide.md`
-- Описание развертывания: `documentation/Deployment.md`
-- Спецификация API: `documentation/API_Specification.md` и `documentation/api/findsport-openapi.json`
-- Отчёт по неделе 5 (каталог, поиск, фильтры и карта): `documentation/Week5_Search_Catalog_Map.md`
-- Отчёт по неделе 6 (заявки, избранное и уведомления): `documentation/Week6_Bookings_Notifications.md`
-- Отчёт по неделе 7 (отзывы, рекомендации, админ-панель, локализация): `documentation/Week7_Reviews_Admin_Localization.md`
-- Протокол первой недели приемочной программы и журнал дефектов: `documentation/Acceptance_Week8_Protocol.md`
-- Резервное копирование и восстановление: `documentation/Backup_Restore.md`
-- Техническое задание: `documentation/FindSport_Professional_TZ_.docx`
+- **Backend:** Java 21, Spring Boot 3.5, Spring Security 6, Spring Data JPA, Spring Session JDBC, Flyway (12 миграций), Bucket4j + Caffeine (rate limiting), MapStruct, Thymeleaf (HTML-письма), Micrometer + Prometheus Actuator, OpenAPI 3 (Springdoc).
+- **База данных:** PostgreSQL 17 (`pg_trgm`, полнотекстовый поиск `tsvector` с нормализацией «ё/е», географические справочники областей и населённых пунктов РБ, базовый справочник видов спорта).
+- **Frontend:** React 19, TypeScript 5, Vite 6, Tailwind CSS v4, Radix UI, TanStack Query, React Router v7, Leaflet (OpenStreetMap с кластеризацией), Recharts, i18next (RU / EN), Sonner.
+- **Тестирование и контроль качества:** JUnit 5, Testcontainers (PostgreSQL 17), JaCoCo (покрытие ~90% по строкам), Checkstyle (0 нарушений), Vitest + React Testing Library, k6 (нагрузочный профиль).
 
-## Быстрый старт: готовый прототип
+## Быстрый старт (Docker Compose)
 
-Стенд поднимается одной командой и сразу наполнен данными: каталог, поставщики, заявки,
-отзывы, уведомления и демонстрационные учётные записи.
+Платформа запускается без предзаполненных тестовых данных (`SEED_ENABLED=false` по умолчанию) — в базе присутствуют только системные справочники (области и населённые пункты РБ, 14 базовых видов спорта, настройки платформы).
 
 ```bash
 # Linux / macOS
-bash scripts/run_prototype.sh
+ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='ChangeMe-2026' bash scripts/run_prototype.sh
 
-# Windows
+# Windows PowerShell
+$env:ADMIN_EMAIL="admin@findsport.by"; $env:ADMIN_PASSWORD="ChangeMe-2026"
 powershell -ExecutionPolicy Bypass -File scripts\run_prototype.ps1
 ```
 
 Или напрямую через Docker Compose:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build
+docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build -d
 ```
 
-| Что | Адрес |
+| Сервис | Адрес |
 |---|---|
-| Приложение | http://localhost:8080 |
-| Документация API | http://localhost:8080/swagger-ui.html |
-| Почта (Mailpit) | http://localhost:8025 |
+| Веб-приложение (React SPA + REST API) | http://localhost:8080 |
+| Документация API (Swagger UI) | http://localhost:8080/swagger-ui.html |
+| OpenAPI 3 JSON | http://localhost:8080/v3/api-docs |
+| Состояние сервиса (Health) | http://localhost:8080/actuator/health |
+| Почта локально (Mailpit) | http://localhost:8025 |
 
-Демонстрационные учётные записи (пароль `Seed-123`):
+Остановка стенда: `docker compose -f docker-compose.yml -f docker-compose.prototype.yml down`.
 
-| Учётная запись | Роль | Что показывает |
-|---|---|---|
-| `user@findsport.by` | Пользователь | Заявки, избранное, уведомления, свои отзывы |
-| `moderator@findsport.by` | Модератор | Очередь карточек и отзывов, Diff-режим, журнал решений |
-| `seed-provider-0@example.by` … `seed-provider-19@example.by` | Поставщик | Кабинет поставщика, карточки, заявки участников |
-| `admin@findsport.by` | Администратор | Панель показателей, реестры, экспорт CSV, настройки |
-
-Остановить стенд: `docker compose -f docker-compose.yml -f docker-compose.prototype.yml down`.
-
-## Запуск без Docker
+## Локальная разработка (без сборки Docker-образа)
 
 ```bash
-cp src/main/resources/application-example.yml src/main/resources/application.yml
-docker compose up -d        # PostgreSQL 17 и Mailpit (тестовый почтовый сервер)
-ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='Admin-pass-2026' mvn spring-boot:run
+# 1. Инфраструктура (PostgreSQL 17 + Mailpit)
+docker compose up -d
+
+# 2. Сборка фронтенда в src/main/resources/static/ (или dev-сервер Vite с прокси)
+cd frontend && npm ci && npm run build && cd ..
+# для hot-reload интерфейса: cd frontend && npm run dev  (http://localhost:5173)
+
+# 3. Запуск Spring Boot (с опциональным созданием первичного администратора)
+ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='ChangeMe-2026' mvn spring-boot:run
 ```
 
-- Веб-интерфейс: http://localhost:8080 (главная страница, вход, регистрация, личный кабинет)
-- Каталог и поиск: http://localhost:8080/catalog.html (мероприятия, организации и тренеры с фильтрами)
-- Карта мероприятий: http://localhost:8080/map.html
-- Кабинет поставщика: http://localhost:8080/provider.html (профили организаций и тренеров, мероприятия, фото и документы)
-- Панель модератора: http://localhost:8080/moderation.html (очередь, сравнение версий, решения и их журнал)
-- Административная панель: http://localhost:8080/admin.html (показатели, реестры, экспорт CSV, настройки)
-- Информационные страницы: /about.html, /contacts.html, /help.html, /privacy.html, /terms.html, /publishing-rules.html
-- Публичная карточка мероприятия: http://localhost:8080/event.html?id=<id>
-- Публичная карточка поставщика: http://localhost:8080/provider-card.html?id=<id>
-- Письма подтверждения и восстановления доступа: http://localhost:8025 (Mailpit)
-- Документация API: http://localhost:8080/swagger-ui.html
-- Показатели состояния: http://localhost:8080/actuator/health (остальные — только администратору)
-- Тесты: `mvn test` (нужен запущенный Docker — Testcontainers)
+### Основные маршруты веб-интерфейса (SPA)
 
-`ADMIN_EMAIL`/`ADMIN_PASSWORD` нужны только при первом запуске: создается первичный администратор,
-который назначает роли модератора и администратора (`/api/v1/admin/users`).
+- `/` — главная страница, быстрый поиск, популярные виды спорта, ближайшие мероприятия, рекомендации
+- `/catalog` — единый каталог мероприятий, организаций и тренеров с многопараметрической фильтрацией (единые поисковые списки `Combobox`, мультивыбор видов спорта, нормализация цены и возраста, быстрый фильтр «Бесплатно») и сохранением фильтров в URL
+- `/map` — интерактивная карта Беларуси OpenStreetMap с кластеризацией, точными координатами площадок и поиском в видимой области (`bbox`)
+- `/events/:id` — карточка мероприятия, тарифы, свободные места, галерея, видео (YouTube/Vimeo/Google Drive), документы (PDF/DOCX), экспорт в календарь (`.ics`), заявка, избранное и отзывы
+- `/providers/:id` — публичная карточка организации или тренера и предстоящие события
+- `/account/*` — личный кабинет (профиль, интересы, согласия, заявки, избранное, уведомления с SSE в реальном времени, смена пароля, MFA, экспорт ПД в JSON, удаление/анонимизация учётной записи)
+- `/provider/*` — кабинет поставщика (пошаговое создание профилей и мероприятий, визуальный конструктор режима работы с автогенерацией RU/EN, выбор населённого пункта РБ с автоподстановкой области и координат, опциональный сворачиваемый блок EN-перевода, загрузка медиа и отправка на модерацию в 1 клик, обработка заявок)
+- `/moderation/*` — панель модератора (очереди мероприятий, поставщиков и отзывов, Diff-режим с локализованными названиями полей и расшифровкой справочников, автопроверки, журнал решений)
+- `/admin/*` — панель администратора (KPI, графики Recharts, фильтруемый реестр пользователей, CRUD справочников видов спорта и населённых пунктов с подтверждением удаления, реестры заявок и отзывов с пагинацией, экспорт CSV с защитой от CSV-инъекций, типизированные настройки платформы, MFA)
+- `/about`, `/contacts`, `/help`, `/privacy`, `/terms`, `/publishing-rules` — информационные и правовые страницы (с автоматической прокруткой в начало страницы и выделенной страницей 404)
 
-В режиме прототипа данные генерируются автоматически при первом запуске (`SEED_ENABLED=true`
-по умолчанию). В промышленной среде генератор выключают: `SEED_ENABLED=false` — подробности
-в `documentation/Deployment.md`.
-
-## Публикация карточек
-
-1. Поставщик создает профиль организации или тренера и отправляет его на подтверждение.
-2. Модератор подтверждает профиль — только после этого карточки организатора можно опубликовать.
-3. Поставщик создает мероприятие (черновик), добавляет фото (jpg 0.1–5 МБ), документы (docx до 20 МБ)
-   и видеоссылки Google Drive, отправляет карточку на модерацию.
-4. Модератор видит отправленную версию, измененные поля и файлы, результаты автоматических проверок
-   и публикует карточку или отклоняет ее с обязательной причиной.
-
-Существенные изменения опубликованной карточки (название, дата, время, место, описание, медиафайлы) до
-одобрения не видны посетителям — публично остается прежняя версия. Опубликованную карточку можно архивировать.
-
-## Заявки, избранное и уведомления
-
-Пользователь подает заявку на мероприятие из карточки (`POST /api/v1/events/{id}/bookings`):
-в заявке фиксируются выбранное предложение и контакты для связи. Приём заявок прекращается
-при достижении лимита участников или срока окончания регистрации — пользователь получает
-понятное сообщение. Заявку можно отменить, тогда место снова доступно.
-
-Организатор обрабатывает заявки в кабинете поставщика (`GET /api/v1/provider/bookings`):
-подтверждает их или отклоняет с обязательной причиной. Пользователь узнает о решении
-из уведомлений в кабинете и по электронной почте; недоступность почтового сервиса не прерывает
-работу платформы.
-
-Избранное (`GET /api/v1/account/favorites`) хранится в кабинете и в карточке мероприятия.
-О существенных изменениях карточки (дата, время, место) уведомляются зарегистрированные
-участники и подписчики избранного.
-
-## Отзывы, рекомендации и администрирование
-
-Отзыв о мероприятии оставляет авторизованный пользователь (`POST /api/v1/events/{id}/reviews`):
-до одобрения модератором он не виден в публичной карточке. Рекомендации
-(`GET /api/v1/recommendations`) учитывают избранные виды спорта и регион, но только при наличии
-согласия на персонализацию.
-
-Административная панель `/admin.html` показывает показатели платформы, реестры заявок и
-отзывов, выгрузку CSV и настройки платформы. Многофакторная аутентификация для
-административной учётной записи включается в этой же панели (TOTP, RFC 6238).
-
-## Резервное копирование
+## Тестирование и проверки
 
 ```bash
-bash scripts/backup.sh          # копия БД и пользовательских файлов
-bash scripts/restore.sh backups/20261211-030000   # восстановление
+# Бэкенд: 124 теста на реальном PostgreSQL 17 (Testcontainers) + JaCoCo + Checkstyle
+mvn -B test jacoco:report checkstyle:check
+
+# Фронтенд: ESLint, Vitest + React Testing Library (20 тестов), TypeScript и production-сборка
+cd frontend && npm run lint && npm test && npm run build
+
+# Нагрузочное тестирование (k6)
+k6 run -e BASE_URL=http://localhost:8080 scripts/load-test.k6.js
 ```
 
-Для Windows — PowerShell-версии `scripts\backup.ps1` и `scripts\restore.ps1`.
-Проверка нагрузки: `node scripts/load-test.js --requests 2000 --concurrency 50`.
+## Медиафайлы и безопасность
 
-Подробности и порядок проверки — `documentation/Backup_Restore.md`.
+- **Изображения:** JPG, PNG, WebP до 5 МБ (настраивается администратором), проверка расширений/MIME/magic bytes/декодирования, автоматическая очистка EXIF-метаданных.
+- **Документы:** PDF, DOCX до 20 МБ (настраивается администратором), запрет VBA-макросов (`vbaProject.bin`).
+- **Видео:** публичные ссылки на YouTube, Vimeo и Google Drive.
+- **Сессии и доступ:** Spring Session JDBC с мгновенным отзывом сессий при блокировке, смене роли, смене/сбросе пароля и удалении аккаунта; сокращённый таймаут 30 минут для администраторов и модераторов; CSRF (`XSRF-TOKEN` / `X-XSRF-TOKEN`); Bucket4j + Caffeine rate limiting; CSP, `Referrer-Policy`, `Permissions-Policy`.
+- **MFA (TOTP, RFC 6238):** доступна администраторам и модераторам, генерация QR-кода, шифрование секрета AES-256-GCM в БД, защита от повторного использования шага (replay protection), 8 одноразовых резервных кодов.
 
-## Каталог, поиск и карта
-Каталог объединяет мероприятия, организации и тренеры в одной выдаче (`GET /api/v1/catalog`):
-поиск по наименованию, описанию, видам спорта, населенным пунктам и адресам работает
-регистронезависимо и по частичному совпадению. Фильтры: область, город, вид спорта, возраст, цена,
-даты, формат, наличие свободных мест и тип объекта. Фильтры, применимые только к мероприятиям
-(возраст, цена, даты, формат, свободные места), исключают карточки поставщиков — таких сведений
-в профиле поставщика нет.
-
-Параметры поиска отражаются в URL, поэтому ссылку на выдачу можно передать другому пользователю;
-карточка мероприятия возвращает к результатам с теми же фильтрами. Метки карты
-(`GET /api/v1/catalog/map`) ставится по населенному пункту адреса — координаты берутся из справочника.
-
-Для проверки скорости поиска и постраничного вывода, а также для демонстрационного стенда
-предусмотрен генератор синтетических данных:
+## Резервное копирование и восстановление
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.arguments="--findsport.tools.seed.enabled=true --findsport.tools.seed.events=2000"
+bash scripts/backup.sh                             # копия БД (pg_dump) и пользовательских файлов
+bash scripts/restore.sh backups/20261215-040000    # восстановление БД и файлов
 ```
 
-Генератор выключен по умолчанию и включается только явным признаком `findsport.tools.seed.enabled=true`.
-Набор покрывает пользовательские сценарии целиком: опубликованные мероприятия (в том числе с закрытым
-приемом заявок и истекшим сроком регистрации), черновик и карточка на модерации, заявки во всех
-статусах, отзывы (опубликованные и ожидающие решения), избранное и уведомления.
-
-Демонстрационные учетные записи (пароль `Seed-123`):
-
-| Учетная запись | Роль | Что показывает |
-|---|---|---|
-| `user@findsport.by` | Пользователь | Заявки, избранное, уведомления, свои отзывы |
-| `moderator@findsport.by` | Модератор | Очередь карточек и отзывов, Diff-режим, журнал решений |
-| `seed-provider-0@example.by` … `seed-provider-19@example.by` | Поставщик | Кабинет поставщика, карточки, заявки участников |
-| `admin@findsport.by` | Администратор | Панель показателей, реестры, экспорт CSV, настройки |
-
-Настройки набора: `--findsport.tools.seed.events`, `.providers`, `.bookings`, `.reviews`,
-`.user`, `.moderator`, `.password`. Повторный запуск не дублирует данные: мероприятия и отзывы
-создаются, только если их ещё нет.
+Для Windows доступны PowerShell-версии `scripts/backup.ps1` и `scripts/restore.ps1`. Подробнее: [documentation/Backup_Restore.md](documentation/Backup_Restore.md).
 
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | как в `docker-compose.yml` | PostgreSQL |
-| `MAIL_HOST`, `MAIL_PORT` | `localhost`, `1025` | SMTP (локально — Mailpit) |
-| `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | пусто / `false` | SMTP с авторизацией |
-| `MAIL_FROM` | `no-reply@findsport.by` | Отправитель писем |
-| `PUBLIC_BASE_URL` | `http://localhost:8080` | Адрес интерфейса для ссылок в письмах |
-| `SESSION_COOKIE_SECURE` | `false` | `true` в среде с HTTPS |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | пусто | Первичный администратор |
-| `UPLOADS_DIR` | `data/uploads` | Каталог загруженных фото и документов (вне каталогов приложения; включать в резервное копирование) |
-| `SEED_ENABLED`, `SEED_EVENTS`, `SEED_PROVIDERS` | `false`, `2000`, `20` | Генератор синтетических данных для проверки скорости поиска |
-| `SEED_PASSWORD`, `SEED_USER`, `SEED_BOOKINGS` | `Seed-123`, `user@findsport.by`, `6` | Пароль и e-mail демонстрационных учетных записей, число заявок демонстрационного пользователя |
-| `SEED_MODERATOR`, `SEED_REVIEWS` | `moderator@findsport.by`, `12` | Демонстрационный модератор и число создаваемых отзывов |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | `localhost`, `5432`, `findsport`, `findsport`, `findsport_dev` | Параметры подключения к PostgreSQL 17 |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | `localhost`, `1025`, пусто, `false` | Конфигурация SMTP |
+| `MAIL_FROM` | `no-reply@findsport.by` | Адрес отправителя писем |
+| `PUBLIC_BASE_URL` | `http://localhost:8080` | Публичный URL приложения для ссылок в письмах |
+| `SESSION_COOKIE_SECURE` | `false` | Установить `true` при работе по HTTPS |
+| `MFA_ENCRYPTION_KEY` | dev-ключ по умолчанию | Ключ AES-256-GCM для шифрования TOTP-секретов (обязательно задать в production) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | пусто | Создание первичного администратора при первом запуске |
+| `UPLOADS_DIR` | `data/uploads` | Каталог хранения загруженных файлов (вне каталогов приложения) |
+| `SEED_ENABLED` | `false` | Генератор синтетических данных (выключен по умолчанию; включается только для нагрузочных и тестовых стендов) |
+
+## Документация проекта
+
+- Техническое задание (Markdown и Word): [REQUIREMENTS.md](REQUIREMENTS.md), [documentation/FindSport_Professional_TZ_.docx](documentation/FindSport_Professional_TZ_.docx)
+- План разработки и реализации: [documentation/Plan.md](documentation/Plan.md)
+- Спецификация REST API и OpenAPI 3: [documentation/API_Specification.md](documentation/API_Specification.md), [documentation/api/findsport-openapi.json](documentation/api/findsport-openapi.json)
+- Руководство пользователя: [documentation/User_Guide.md](documentation/User_Guide.md)
+- Руководство администратора: [documentation/Admin_Guide.md](documentation/Admin_Guide.md)
+- Развертывание и эксплуатация: [documentation/Deployment.md](documentation/Deployment.md)
+- Резервное копирование и восстановление: [documentation/Backup_Restore.md](documentation/Backup_Restore.md)
+- Итоговый отчёт, ретроспектива и приёмочные документы: [documentation/Final_Report_Weeks_1-9.md](documentation/Final_Report_Weeks_1-9.md), [documentation/Retrospective_Weeks_1-9.md](documentation/Retrospective_Weeks_1-9.md), [documentation/Acceptance_Act.md](documentation/Acceptance_Act.md), [documentation/Acceptance_Week8_Protocol.md](documentation/Acceptance_Week8_Protocol.md)
+- Отчёты по этапам: [documentation/Week5_Search_Catalog_Map.md](documentation/Week5_Search_Catalog_Map.md), [documentation/Week6_Bookings_Notifications.md](documentation/Week6_Bookings_Notifications.md), [documentation/Week7_Reviews_Admin_Localization.md](documentation/Week7_Reviews_Admin_Localization.md)

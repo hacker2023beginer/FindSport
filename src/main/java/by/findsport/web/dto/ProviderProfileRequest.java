@@ -4,15 +4,17 @@ import by.findsport.domain.ProviderType;
 import by.findsport.web.validation.BelarusPhone;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.util.Set;
 
 /**
- * Профиль организации или тренера. Обязательные сведения по ТЗ п. 5.2; объем публичных контактов —
- * флаги {@code phonePublic}/{@code emailPublic} (п. 4.10.6).
+ * Профиль организации или тренера (ТЗ п. 5.2, 4.10.6).
  */
 public record ProviderProfileRequest(
         @NotNull ProviderType type,
@@ -21,8 +23,10 @@ public record ProviderProfileRequest(
         @NotEmpty @Size(max = 20) Set<@NotNull Long> sportIds,
         @NotNull Long regionId,
         @Valid AddressDto address,
+        @DecimalMin("51.0") @DecimalMax("56.5") BigDecimal latitude,
+        @DecimalMin("23.0") @DecimalMax("33.5") BigDecimal longitude,
         @Valid LocalizedTextInput serviceArea,
-        @NotNull @Valid LocalizedTitleInput workingHours,
+        @NotNull @Valid LocalizedTextInput workingHours,
         @BelarusPhone String contactPhone,
         @Email @Size(max = 254) String contactEmail,
         boolean phonePublic,
@@ -31,6 +35,11 @@ public record ProviderProfileRequest(
     @AssertTrue(message = "Укажите адрес или территорию оказания услуг")
     public boolean isLocationPresent() {
         return address != null || serviceArea != null;
+    }
+
+    @AssertTrue(message = "Укажите обе координаты (широту и долготу) либо оставьте обе пустыми")
+    public boolean isCoordinatesPairValid() {
+        return (latitude == null) == (longitude == null);
     }
 
     @AssertTrue(message = "Укажите телефон или e-mail для связи")

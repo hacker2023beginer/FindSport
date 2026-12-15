@@ -2,10 +2,12 @@ package by.findsport.service;
 
 import by.findsport.domain.BaseEntity;
 import by.findsport.domain.CardStatus;
+import by.findsport.domain.Event;
 import by.findsport.domain.ModerationDecision;
 import by.findsport.domain.Provider;
 import by.findsport.domain.ProviderModeration;
 import by.findsport.domain.User;
+import by.findsport.repository.EventRepository;
 import by.findsport.repository.ProviderModerationRepository;
 import by.findsport.repository.ProviderRepository;
 import by.findsport.service.command.ProviderCommand;
@@ -34,11 +36,13 @@ public class ProviderProfileService {
     private static final String OBJECT = "providerId";
 
     private final ProviderRepository providers;
+    private final EventRepository events;
     private final ProviderModerationRepository moderations;
     private final UserAccountService accounts;
     private final ProviderCardWriter writer;
     private final CardSnapshotService snapshots;
     private final ModerationAudit audit;
+    private final EventChangeNotifier changeNotifier;
 
     /** Новый профиль сохраняется черновиком. */
     public ProviderProfileView create(String ownerEmail, ProviderCommand command) {
@@ -97,6 +101,11 @@ public class ProviderProfileService {
             throw new ConflictException("Правки профиля на модерации — дождитесь решения модератора");
         }
         provider.setStatus(CardStatus.ARCHIVED);
+        for (Event publishedEvent : events.findByProviderIdAndStatus(providerId, CardStatus.PUBLISHED)) {
+            publishedEvent.setStatus(CardStatus.ARCHIVED);
+            audit.archived("eventId", publishedEvent.getId(), user);
+            changeNotifier.notifyAboutArchive(publishedEvent);
+        }
         audit.archived(OBJECT, providerId, user);
         return new ProviderProfileView(provider, null);
     }

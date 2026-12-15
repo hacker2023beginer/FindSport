@@ -37,4 +37,12 @@ public class Locality extends BaseEntity {
 
     @Column(name = "longitude", nullable = false, precision = 9, scale = 6)
     private BigDecimal longitude;
+
+    public Locality(String nameRu, String nameEn, String regionCode, BigDecimal latitude, BigDecimal longitude) {
+        this.nameRu = nameRu;
+        this.nameEn = nameEn;
+        this.regionCode = regionCode;
+        this.latitude = latitude;
+        this.longitude = longitude;
+    }
 }

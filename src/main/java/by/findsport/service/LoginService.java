@@ -7,20 +7,15 @@ import by.findsport.service.exception.LoginRejectedException;
 import by.findsport.service.exception.LoginRejectedException.Reason;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Проверка учетных данных при входе (ТЗ п. 4.2.2, 4.2.3, 4.5.1).
- * <p>
- * Порядок проверок: временное ограничение → пароль → блокировка администратором → подтверждение e-mail.
- * Пока действует ограничение, пароль не проверяется, поэтому подбор невозможен. Статус учетной записи
- * сообщается только после верного пароля. После {@code maxFailedLogins} неуспешных попыток подряд
- * вход ограничивается на {@code lockoutDuration}, событие пишется в журнал безопасности.
- * <p>
- * Транзакция не откатывается при отказе во входе — иначе счетчик неуспешных попыток не сохранится.
+ * Проверка учетных данных при входе (ТЗ п. 4.2.2, 4.2.3, 4.5.1, 4.13.3).
+ * Порядок: временное ограничение → пароль → удален/заблокирован → подтвержден e-mail → MFA (TOTP или резервный код).
  */
 @Service
 @Transactional(noRollbackFor = LoginRejectedException.class)
@@ -32,18 +27,17 @@ public class LoginService {
     private final PasswordEncoder passwordEncoder;
     private final AuthProperties properties;
     private final SecurityAudit audit;
-    private final TotpService totp;
+    private final MfaService mfa;
     private final Clock clock;
-    /** Хэш-заглушка: для неизвестного e-mail время ответа такое же, как для существующего. */
     private final String dummyHash;
 
     public LoginService(UserRepository users, PasswordEncoder passwordEncoder, AuthProperties properties,
-                        SecurityAudit audit, TotpService totp, Clock clock) {
+                        SecurityAudit audit, MfaService mfa, Clock clock) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.audit = audit;
-        this.totp = totp;
+        this.mfa = mfa;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode("findsport-timing-equalizer");
     }
@@ -52,13 +46,9 @@ public class LoginService {
         return authenticate(email, password, null);
     }
 
-    /**
-     * Вход с проверкой многофакторной аутентификации (ТЗ п. 4.13.3): для учетных записей
-     * с включенной МФА требуется одноразовый код. Неверный код не блокирует учетную запись,
-     * но и не выполняет вход.
-     */
     public User authenticate(String email, String password, String mfaCode) {
-        Optional<User> found = users.findByEmail(email);
+        String normalizedEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        Optional<User> found = users.findByEmail(normalizedEmail);
         if (found.isEmpty()) {
             passwordEncoder.matches(password, dummyHash);
             audit.loginFailedUnknownAccount();
@@ -71,7 +61,11 @@ public class LoginService {
             throw locked(user.getLockedUntil());
         }
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            registerFailure(user, now);
+            registerFailure(user, now, Reason.BAD_CREDENTIALS, BAD_CREDENTIALS, "BAD_PASSWORD");
+        }
+        if (user.isDeleted()) {
+            audit.loginFailed(user, "DELETED");
+            throw new LoginRejectedException(Reason.BLOCKED, "Учетная запись удалена");
         }
         if (user.isBlocked()) {
             audit.loginFailed(user, "BLOCKED");
@@ -87,30 +81,29 @@ public class LoginService {
             if (mfaCode == null || mfaCode.isBlank()) {
                 audit.loginFailed(user, "MFA_REQUIRED");
                 throw new LoginRejectedException(Reason.MFA_REQUIRED,
-                        "Введите код из приложения-аутентификатора");
+                        "Введите 6-значный код из приложения-аутентификатора или резервный код");
             }
-            if (!totp.verify(user.getMfaSecret(), mfaCode, now)) {
-                audit.loginFailed(user, "MFA_INVALID");
-                throw new LoginRejectedException(Reason.MFA_REQUIRED,
-                        "Неверный код аутентификации. Проверьте время на устройстве и повторите");
+            if (!mfa.verifyCodeForUser(user, mfaCode, now)) {
+                registerFailure(user, now, Reason.MFA_REQUIRED,
+                        "Неверный код аутентификации. Проверьте время на устройстве и повторите", "MFA_INVALID");
             }
         }
-        if (user.getFailedLoginAttempts() > 0) {
+        if (user.getFailedLoginAttempts() > 0 || user.getLockedUntil() != null) {
             users.resetFailedLogins(user.getId());
         }
         audit.loginSucceeded(user);
         return user;
     }
 
-    private void registerFailure(User user, Instant now) {
+    private void registerFailure(User user, Instant now, Reason reason, String message, String auditCode) {
         users.incrementFailedLogins(user.getId());
         Instant until = now.plus(properties.lockoutDuration());
         if (users.lockIfThresholdReached(user.getId(), properties.maxFailedLogins(), until) > 0) {
             audit.accountLocked(user, until);
             throw locked(until);
         }
-        audit.loginFailed(user, "BAD_PASSWORD");
-        throw new LoginRejectedException(Reason.BAD_CREDENTIALS, BAD_CREDENTIALS);
+        audit.loginFailed(user, auditCode);
+        throw new LoginRejectedException(reason, message);
     }
 
     private static LoginRejectedException locked(Instant until) {

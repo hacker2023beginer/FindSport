@@ -8,11 +8,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
- * Карточка в кабинете поставщика: обе языковые версии действующей версии, статус с подписью для автора
- * («Требует доработки» для отклоненной) и причина отклонения (ТЗ п. 4.14.3).
- * Для опубликованной карточки с неодобренными правками {@code revision} содержит их состояние
- * и предлагаемую версию, пока публично показывается прежняя. Материалы {@code media} — все, включая
- * ожидающие модерации, с отличием от публичной версии.
+ * Карточка в кабинете поставщика (ТЗ п. 4.6.7, 4.14.3).
  */
 public record ProviderEventResponse(
         Long id,
@@ -32,6 +28,8 @@ public record ProviderEventResponse(
         OffsetDateTime endsAt,
         Long regionId,
         AddressDto address,
+        BigDecimal latitude,
+        BigDecimal longitude,
         Integer ageMin,
         Integer ageMax,
         Integer participantLimit,

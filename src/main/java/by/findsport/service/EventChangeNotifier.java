@@ -15,8 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Уведомление о существенных изменениях карточки мероприятия: зарегистрированные участники
- * и подписчики избранного узнают об изменении даты, времени или места (ТЗ п. 4.9.8, 4.9.9).
+ * Уведомление участников и подписчиков избранного о существенных изменениях или архивировании
+ * карточки мероприятия (ТЗ п. 4.9.8, 4.9.9, 4.5.5).
  */
 @Service
 @RequiredArgsConstructor
@@ -27,34 +27,41 @@ public class EventChangeNotifier {
     private final UserRepository users;
     private final NotificationService notifications;
 
-    /**
-     * @param changes описание изменений для пользователя, например «дата и время проведения»
-     */
-    public void notifyAboutChanges(Event event, String changes) {
-        String title = "Мероприятие «" + event.getTitle().getRu() + "» изменено";
-        String body = "Организатор изменил " + changes + ". Посмотрите новые условия участия.";
-        String link = "/event.html?id=" + event.getId();
-        Set<Long> notified = new LinkedHashSet<>();
-        for (User participant : participants(event)) {
-            notifications.notify(participant, NotificationType.EVENT_CHANGED, title, body, link);
-            notified.add(participant.getId());
+    public void notifyAboutChanges(Event event, String changesRu, String changesEn) {
+        String link = "/events/" + event.getId();
+        for (User recipient : uniqueRecipients(event)) {
+            String title = event.getTitle().get(recipient.getPreferredLanguage());
+            String changes = recipient.getPreferredLanguage() == by.findsport.domain.Language.EN ? changesEn : changesRu;
+            notifications.notifyLocalized(recipient, NotificationType.EVENT_CHANGED,
+                    "notification.event.changed.title", new Object[]{title},
+                    "notification.event.changed.body", new Object[]{title, changes},
+                    link);
         }
-        for (User subscriber : subscribers(event)) {
-            if (notified.add(subscriber.getId())) {
-                notifications.notify(subscriber, NotificationType.EVENT_CHANGED, title, body, link);
+    }
+
+    public void notifyAboutArchive(Event event) {
+        for (User recipient : uniqueRecipients(event)) {
+            String title = event.getTitle().get(recipient.getPreferredLanguage());
+            notifications.notifyLocalized(recipient, NotificationType.EVENT_CHANGED,
+                    "notification.event.archived.title", new Object[]{title},
+                    "notification.event.archived.body", new Object[]{title},
+                    "/account/bookings");
+        }
+    }
+
+    private List<User> uniqueRecipients(Event event) {
+        Set<Long> seen = new LinkedHashSet<>();
+        java.util.ArrayList<User> recipients = new java.util.ArrayList<>();
+        for (var booking : bookings.findByEventIdAndStatusIn(event.getId(), SEAT_TAKING_STATUSES)) {
+            if (seen.add(booking.getUser().getId())) {
+                recipients.add(booking.getUser());
             }
         }
-    }
-
-    /** Участники с активной заявкой (п. 4.9.9). */
-    private List<User> participants(Event event) {
-        return bookings.findByEventIdAndStatusIn(event.getId(), SEAT_TAKING_STATUSES).stream()
-                .map(booking -> booking.getUser())
-                .toList();
-    }
-
-    /** Подписчики избранного (п. 4.9.8). */
-    private List<User> subscribers(Event event) {
-        return users.findByFavoriteEventId(event.getId());
+        for (User subscriber : users.findByFavoriteEventId(event.getId())) {
+            if (seen.add(subscriber.getId())) {
+                recipients.add(subscriber);
+            }
+        }
+        return recipients;
     }
 }

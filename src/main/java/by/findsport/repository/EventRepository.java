@@ -25,8 +25,14 @@ public interface EventRepository extends JpaRepository<Event, Long>, JpaSpecific
     @EntityGraph(attributePaths = {"provider", "region", "sports", "offers"})
     List<Event> findWithDetailsByIdIn(Collection<Long> ids);
 
+    @EntityGraph(attributePaths = {"provider", "region"})
+    Page<Event> findAllWithProviderBy(Pageable pageable);
+
     @EntityGraph(attributePaths = {"provider", "provider.owner", "region", "sports", "offers"})
     Optional<Event> findWithDetailsById(Long id);
+
+    @EntityGraph(attributePaths = {"provider"})
+    List<Event> findByProviderIdAndStatus(Long providerId, CardStatus status);
 
     @EntityGraph(attributePaths = {"provider"})
     Page<Event> findByStatus(CardStatus status, Pageable pageable);

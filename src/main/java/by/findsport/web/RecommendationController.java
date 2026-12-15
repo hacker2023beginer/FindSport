@@ -1,12 +1,10 @@
 package by.findsport.web;
 
-import by.findsport.config.OpenApiConfig;
 import by.findsport.domain.Language;
 import by.findsport.service.RecommendationService;
 import by.findsport.web.dto.EventListItemResponse;
 import by.findsport.web.mapper.ApiMapper;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,11 +24,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Заявки пользователя на мероприятия (ТЗ п. 4.2.9, 4.2.5, 4.6.6):
- * подача заявки из карточки мероприятия, история заявок и отмена своей заявки.
+ * Заявки пользователя на мероприятия (ТЗ п. 4.2.9, 4.2.5, 4.6.6).
  */
 @Tag(name = "Заявки", description = "Подача заявки на мероприятие, история заявок и отмена")
 @SecurityRequirement(name = OpenApiConfig.SESSION_AUTH)
@@ -38,14 +39,16 @@ public class BookingController {
 
     private final BookingService bookings;
 
-    @Operation(summary = "Подать заявку на мероприятие",
-            description = "Заявка фиксирует выбранное предложение и контактные данные. "
-                    + "При достижении лимита участников или срока регистрации возвращается 409")
+    @Operation(summary = "Подать заявку на мероприятие")
     @PostMapping("/events/{eventId}/bookings")
+    @ResponseStatus(HttpStatus.CREATED)
     public BookingResponse submit(@PathVariable Long eventId, @Valid @RequestBody BookingRequest request,
                                   Authentication auth, Locale locale) {
-        BookingCommand command = new BookingCommand(request.offerId(), request.contactName(),
-                request.contactPhone(), request.contactEmail());
+        BookingCommand command = new BookingCommand(
+                request.offerId(),
+                Inputs.text(request.contactName()),
+                Inputs.text(request.contactPhone()),
+                Inputs.email(request.contactEmail()));
         return ApiMapper.booking(bookings.submit(auth.getName(), eventId, command), Language.from(locale));
     }
 
@@ -60,8 +63,7 @@ public class BookingController {
                 booking -> ApiMapper.booking(booking, language));
     }
 
-    @Operation(summary = "Отменить свою заявку",
-            description = "Отмененная заявка освобождает место для других участников")
+    @Operation(summary = "Отменить свою заявку")
     @PostMapping("/account/bookings/{bookingId}/cancel")
     public BookingResponse cancel(@PathVariable Long bookingId, Authentication auth, Locale locale) {
         return ApiMapper.booking(bookings.cancel(auth.getName(), bookingId), Language.from(locale));

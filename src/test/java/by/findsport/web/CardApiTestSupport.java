@@ -6,7 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import by.findsport.DatabaseCleaner;
 import by.findsport.TestcontainersConfiguration;
+import by.findsport.config.PublicFormRateLimitFilter;
 import by.findsport.domain.Address;
 import by.findsport.domain.CardStatus;
 import by.findsport.domain.LocalizedText;
@@ -33,15 +35,13 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Общие данные сценариев с карточками на реальном PostgreSQL: поставщик с подтвержденным профилем,
- * второй поставщик, модератор и пользователь. Каждый тест откатывает свои данные транзакцией.
+ * Общие данные сценариев с карточками на реальном PostgreSQL без @Transactional на MockMvc,
+ * чтобы гарантировать отсутствие LazyInitializationException и корректную работу afterCommit-хуков.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 @Import(TestcontainersConfiguration.class)
 abstract class CardApiTestSupport {
 
@@ -65,19 +65,23 @@ abstract class CardApiTestSupport {
     SportRepository sports;
     @Autowired
     ProviderRepository providers;
+    @Autowired
+    DatabaseCleaner dbCleaner;
+    @Autowired
+    PublicFormRateLimitFilter rateLimit;
 
     Region minsk;
     Sport football;
-    /** Профиль поставщика, подтвержденный модератором. */
     Provider provider;
-    /** Одна дата на тест: сдвиг даты — существенное изменение карточки. */
     OffsetDateTime start;
 
     @BeforeEach
     void setUpCards() {
+        dbCleaner.clean();
+        rateLimit.reset();
         start = OffsetDateTime.now(ZoneId.of("Europe/Minsk")).plusDays(10).withNano(0);
-        minsk = regions.findAll().stream().filter(r -> r.getCode().equals("MINSK")).findFirst().orElseThrow();
-        football = sports.save(new Sport("FOOTBALL", new LocalizedText("Футбол", "Football")));
+        minsk = regions.findByCode("MINSK").orElseThrow();
+        football = sports.findByCode("football").orElseThrow();
         User owner = createUser(PROVIDER, UserRole.PROVIDER);
         createUser(OTHER_PROVIDER, UserRole.PROVIDER);
         createUser(MODERATOR, UserRole.MODERATOR);
@@ -149,7 +153,6 @@ abstract class CardApiTestSupport {
         return users.save(user);
     }
 
-    /** Аутентифицированная сессия с ролью из БД и CSRF-токеном. */
     RequestPostProcessor as(String email) {
         String role = users.findByEmail(email).orElseThrow().getRole().name();
         return request -> csrf().postProcessRequest(user(email).roles(role).postProcessRequest(request));

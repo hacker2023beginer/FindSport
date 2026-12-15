@@ -72,6 +72,14 @@ public class EventReview extends BaseEntity {
         this.rejectionReason = null;
     }
 
+    /** Автоматическая публикация при включенной настройке {@code review.auto_publish} (п. 4.2.12). */
+    public void publishAutomatically(Instant moment) {
+        this.status = CardStatus.PUBLISHED;
+        this.moderator = null;
+        this.decidedAt = moment;
+        this.rejectionReason = null;
+    }
+
     /** Отклонение с обязательной причиной (п. 4.14.3). */
     public void reject(User moderator, String reason, Instant moment) {
         this.status = CardStatus.REJECTED;

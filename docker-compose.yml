@@ -1,6 +1,6 @@
-# Инфраструктура локальной разработки FindSport: PostgreSQL и тестовый почтовый сервер.
-# Параметры БД совпадают с src/main/resources/application.yml.
-# Запуск:  docker compose up -d    Остановка (данные сохраняются):  docker compose down
+# Инфраструктура FindSport: PostgreSQL 17 и локальный SMTP-сервер Mailpit.
+# Запуск инфраструктуры:  docker compose up -d
+# Запуск полного стенда:  docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build -d
 
 services:
   postgres:
@@ -23,8 +23,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # SMTP-заглушка для писем подтверждения e-mail и восстановления доступа.
-  # Письма не уходят наружу; просмотр — http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.27.0
     container_name: findsport-mailpit

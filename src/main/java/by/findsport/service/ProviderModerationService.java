@@ -2,6 +2,7 @@ package by.findsport.service;
 
 import by.findsport.domain.CardStatus;
 import by.findsport.domain.ModerationDecision;
+import by.findsport.domain.NotificationType;
 import by.findsport.domain.Provider;
 import by.findsport.domain.ProviderModeration;
 import by.findsport.domain.User;
@@ -21,8 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Подтверждение профилей организаций и тренеров модератором (ТЗ п. 4.10.5, 4.14.3):
- * очередь, сравнение версий, одобрение и отклонение с обязательной причиной, журнал решений.
+ * Подтверждение профилей организаций и тренеров модератором (ТЗ п. 4.10.5, 4.14.3).
  */
 @Service
 @RequiredArgsConstructor
@@ -37,15 +37,14 @@ public class ProviderModerationService {
     private final CardSnapshotService snapshots;
     private final ProviderCardWriter writer;
     private final ModerationAudit audit;
+    private final NotificationService notifications;
     private final Clock clock;
 
-    /** Нерассмотренные отправки, первыми — давно ожидающие. */
     @Transactional(readOnly = true)
     public Page<ProviderModeration> queue(int page, int size) {
         return moderations.findByDecisionIsNull(PageRequest.of(page, size, Sort.by("createdAt", "id")));
     }
 
-    /** Diff-режим: правки опубликованного профиля сравниваются с действующей (публичной) версией. */
     @Transactional(readOnly = true)
     public ProviderModerationReview review(Long providerId) {
         Provider provider = requireProvider(providerId);
@@ -57,7 +56,6 @@ public class ProviderModerationService {
                 snapshots.changedFields(approved, submission.getSnapshot()));
     }
 
-    /** Профиль подтвержден: отправленная версия становится публичной. */
     public Provider approve(String moderatorEmail, Long providerId) {
         User moderator = accounts.requireByEmail(moderatorEmail);
         Provider provider = requireProvider(providerId);
@@ -71,26 +69,40 @@ public class ProviderModerationService {
             provider.setPublishedAt(now);
         }
         audit.approved(OBJECT, providerId, moderator);
+
+        User owner = provider.getOwner();
+        if (owner != null) {
+            String title = provider.getName().get(owner.getPreferredLanguage());
+            notifications.notifyLocalized(owner, NotificationType.MODERATION_DECISION,
+                    "notification.moderation.approved.title", new Object[]{title},
+                    "notification.moderation.approved.body", new Object[]{title},
+                    "/providers/" + providerId);
+        }
         return provider;
     }
 
-    /**
-     * Отклонение с обязательной причиной: новый профиль получает статус «Отклонен» («Требует доработки»
-     * для владельца); у опубликованного отклоняются только правки, публичная версия не меняется.
-     */
     public Provider reject(String moderatorEmail, Long providerId, String reason) {
         User moderator = accounts.requireByEmail(moderatorEmail);
         Provider provider = requireProvider(providerId);
-        requirePending(providerId).decide(ModerationDecision.REJECTED, reason, moderator, clock.instant());
+        String trimmed = reason.trim();
+        requirePending(providerId).decide(ModerationDecision.REJECTED, trimmed, moderator, clock.instant());
         if (provider.getStatus() == CardStatus.ON_MODERATION) {
             provider.setStatus(CardStatus.REJECTED);
-            provider.setRejectionReason(reason);
+            provider.setRejectionReason(trimmed);
         }
         audit.rejected(OBJECT, providerId, moderator);
+
+        User owner = provider.getOwner();
+        if (owner != null) {
+            String title = provider.getName().get(owner.getPreferredLanguage());
+            notifications.notifyLocalized(owner, NotificationType.MODERATION_DECISION,
+                    "notification.moderation.rejected.title", new Object[]{title},
+                    "notification.moderation.rejected.body", new Object[]{title, trimmed},
+                    "/provider/profiles");
+        }
         return provider;
     }
 
-    /** Журнал отправок и решений по профилю (п. 4.13.4). */
     @Transactional(readOnly = true)
     public List<ProviderModeration> history(Long providerId) {
         requireProvider(providerId);

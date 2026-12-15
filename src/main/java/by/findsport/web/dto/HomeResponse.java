@@ -3,14 +3,12 @@ package by.findsport.web.dto;
 import java.util.List;
 
 /**
- * Данные главной страницы (ТЗ п. 4.6.3): строка поиска, быстрый выбор вида спорта и региона,
- * ближайшие мероприятия и основные информационные блоки.
- *
- * @param nearestEvents ближайшие предстоящие мероприятия
- * @param popularSports виды спорта с числом опубликованных мероприятий
+ * Данные главной страницы (ТЗ п. 4.6.3, 4.10.3): ближайшие мероприятия, организации и тренеры,
+ * популярные виды спорта и регионы.
  */
 public record HomeResponse(
         List<CatalogItemResponse> nearestEvents,
+        List<CatalogItemResponse> featuredProviders,
         List<PopularSportResponse> popularSports,
         List<DictionaryItemResponse> regions) {
 }

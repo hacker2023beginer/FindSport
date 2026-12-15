@@ -1,12 +1,12 @@
 package by.findsport.web.dto;
 
 import by.findsport.domain.EventType;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
- * Детальная карточка мероприятия (ТЗ п. 4.9.3, 5.3): условия участия, программа, стоимость,
- * возрастные ограничения, контакты, статус регистрации для кнопки заявки и одобренные медиаматериалы.
+ * Детальная карточка мероприятия (ТЗ п. 4.9.3, 5.3).
  */
 public record EventDetailsResponse(
         Long id,
@@ -20,6 +20,8 @@ public record EventDetailsResponse(
         OffsetDateTime startsAt,
         OffsetDateTime endsAt,
         PublicAddressResponse address,
+        BigDecimal latitude,
+        BigDecimal longitude,
         Integer ageMin,
         Integer ageMax,
         List<OfferResponse> offers,

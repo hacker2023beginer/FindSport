@@ -1,21 +1,32 @@
 # Многостадийная сборка FindSport (ТЗ п. 4.12.7 — развертывание в контейнерах).
-# Сборка: mvn package вне контейнера; запуск образа: docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build
+# Стадия 1: сборка React/TypeScript SPA -> src/main/resources/static
+# Стадия 2: сборка Spring Boot JAR (Java 21)
+# Стадия 3: минимальный runtime-образ под непривилегированным пользователем с HEALTHCHECK
 
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM node:22-alpine AS frontend-build
+WORKDIR /workspace/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend ./
+RUN npm run build
+
+FROM maven:3.9-eclipse-temurin-21 AS backend-build
 WORKDIR /build
-# Зависимости кэшируются отдельным слоем: правка исходников не пересобирает их заново.
 COPY pom.xml .
-RUN mvn -B -q dependency:go-offline
+COPY config ./config
 COPY src ./src
-RUN mvn -B -q package -DskipTests
+COPY --from=frontend-build /workspace/src/main/resources/static ./src/main/resources/static
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd --system --create-home --uid 10001 findsport
-COPY --from=build /build/target/findsport-0.0.1-SNAPSHOT.jar app.jar
-# Пользовательские файлы хранятся вне каталога приложения (ТЗ п. 4.13.7).
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home --uid 10001 findsport
+COPY --from=backend-build /build/target/findsport-1.0.0.jar app.jar
 RUN mkdir -p /var/lib/findsport/uploads && chown -R findsport /var/lib/findsport
 USER findsport
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=Europe/Minsk"
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD curl -fsS http://localhost:8080/actuator/health || exit 1
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

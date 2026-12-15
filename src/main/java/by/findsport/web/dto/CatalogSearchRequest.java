@@ -2,6 +2,8 @@ package by.findsport.web.dto;
 
 import by.findsport.domain.CatalogObjectType;
 import by.findsport.domain.EventType;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -13,16 +15,15 @@ import java.util.Set;
 import org.springframework.format.annotation.DateTimeFormat;
 
 /**
- * Параметры каталога из URL (ТЗ п. 4.7.9 — параметры поиска отражаются в URL).
- * Фильтры соответствуют требованиям п. 4.7.2 (область, город, вид спорта, возраст, цена, дата,
- * наличие свободных мест) и п. 4.9.4 (вид спорта, регион, дата, формат, возраст, стоимость).
+ * Параметры каталога и интерактивной карты из URL (ТЗ п. 4.7.2, 4.7.9–4.7.10, 4.9.4).
+ * Поддерживает мультивыбор видов спорта ({@code ?sportId=1&sportId=2}) и область карты ({@code bbox}).
  */
 public record CatalogSearchRequest(
         @Size(max = 100) String q,
         Set<CatalogObjectType> type,
         @Positive Long regionId,
         @Size(max = 100) String city,
-        @Positive Long sportId,
+        Set<@Positive Long> sportId,
         EventType format,
         @Min(0) @Max(120) Integer age,
         @DecimalMin("0") BigDecimal priceMin,
@@ -33,15 +34,23 @@ public record CatalogSearchRequest(
         String sort,
         @Min(0) Integer page,
         @Min(1) @Max(100) Integer size,
-        @Positive Long providerId) {
-
-    public static final int DEFAULT_PAGE_SIZE = 20;
+        @Positive Long providerId,
+        @DecimalMin("50.0") @DecimalMax("57.0") BigDecimal minLat,
+        @DecimalMin("50.0") @DecimalMax("57.0") BigDecimal maxLat,
+        @DecimalMin("22.0") @DecimalMax("34.0") BigDecimal minLon,
+        @DecimalMin("22.0") @DecimalMax("34.0") BigDecimal maxLon) {
 
     public int pageOrDefault() {
         return page == null ? 0 : page;
     }
 
-    public int sizeOrDefault() {
-        return size == null ? DEFAULT_PAGE_SIZE : size;
+    @AssertTrue(message = "Минимальная цена не может превышать максимальную")
+    public boolean isPriceRangeValid() {
+        return priceMin == null || priceMax == null || priceMin.compareTo(priceMax) <= 0;
+    }
+
+    @AssertTrue(message = "Дата начала периода не может быть позже даты окончания")
+    public boolean isDateRangeValid() {
+        return dateFrom == null || dateTo == null || !dateFrom.isAfter(dateTo);
     }
 }

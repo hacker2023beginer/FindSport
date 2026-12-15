@@ -5,14 +5,17 @@ import by.findsport.domain.BaseEntity;
 import by.findsport.domain.LocalizedText;
 import by.findsport.domain.Provider;
 import by.findsport.domain.ProviderType;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
  * Сведения профиля организации или тренера (ТЗ п. 5.2, 4.10.6).
- * Он же — формат JSON-снимка версии профиля в журнале подтверждения (п. 4.10.5).
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record ProviderCommand(
         ProviderType type,
         LocalizedText name,
@@ -20,6 +23,8 @@ public record ProviderCommand(
         Set<Long> sportIds,
         Long regionId,
         Address address,
+        BigDecimal latitude,
+        BigDecimal longitude,
         LocalizedText serviceArea,
         LocalizedText workingHours,
         String contactPhone,
@@ -27,18 +32,21 @@ public record ProviderCommand(
         boolean phonePublic,
         boolean emailPublic) {
 
-    /** Текущее состояние профиля в виде команды — для снимка отправляемой или опубликованной версии. */
     public static ProviderCommand of(Provider provider) {
         return new ProviderCommand(provider.getType(), provider.getName(), provider.getDescription(),
                 provider.getSports().stream().map(BaseEntity::getId).collect(Collectors.toSet()),
-                provider.getRegion().getId(), provider.getAddress(), provider.getServiceArea(),
-                provider.getWorkingHours(), provider.getContactPhone(), provider.getContactEmail(),
-                provider.isPhonePublic(), provider.isEmailPublic());
+                provider.getRegion().getId(), provider.getAddress(), provider.getLatitude(), provider.getLongitude(),
+                provider.getServiceArea(), provider.getWorkingHours(), provider.getContactPhone(),
+                provider.getContactEmail(), provider.isPhonePublic(), provider.isEmailPublic());
     }
 
-    /** Канонический вид для сравнения версий: порядок видов спорта не дает ложных отличий. */
     public ProviderCommand normalized() {
-        return new ProviderCommand(type, name, description, new TreeSet<>(sportIds), regionId, address, serviceArea,
-                workingHours, contactPhone, contactEmail, phonePublic, emailPublic);
+        return new ProviderCommand(type, name, description, new TreeSet<>(sportIds), regionId, address,
+                scaleCoord(latitude), scaleCoord(longitude), serviceArea, workingHours, contactPhone, contactEmail,
+                phonePublic, emailPublic);
+    }
+
+    private static BigDecimal scaleCoord(BigDecimal value) {
+        return value == null ? null : value.setScale(6, RoundingMode.HALF_UP);
     }
 }

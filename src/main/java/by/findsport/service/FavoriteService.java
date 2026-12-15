@@ -32,6 +32,7 @@ public class FavoriteService {
             return List.of();
         }
         return events.findWithDetailsByIdIn(ids).stream()
+                .filter(event -> event.getStatus() == CardStatus.PUBLISHED && event.hasConfirmedProvider())
                 .sorted((left, right) -> right.getStartsAt().compareTo(left.getStartsAt()))
                 .toList();
     }

@@ -1,5 +1,6 @@
 package by.findsport.service;
 
+import by.findsport.config.FileUploadProperties;
 import by.findsport.domain.CardStatus;
 import by.findsport.domain.Event;
 import by.findsport.domain.EventMedia;
@@ -14,19 +15,25 @@ import by.findsport.service.exception.ConflictException;
 import by.findsport.service.exception.ForbiddenException;
 import by.findsport.service.exception.NotFoundException;
 import by.findsport.service.storage.FileStorage;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
+import java.util.Locale;
+import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * Фотографии, документы и видеоссылки карточки мероприятия (ТЗ п. 4.1.7, 4.2.6, 4.13.7).
- * <p>
- * Замена и добавление медиафайлов — существенное изменение (п. 4.14.1). Новый материал не виден посетителям,
- * пока карточку или ее правки не одобрит модератор; удаление опубликованного материала тоже вступает в силу
- * только после одобрения. Изменения опубликованной карточки автор направляет на модерацию через
- * {@code submit}, а пока правки ждут решения, материалы не меняются.
+ * Фотографии (с удалением EXIF-метаданных), документы (PDF/DOCX) и видеоссылки карточки мероприятия
+ * (ТЗ п. 4.1.7, 4.2.6, 4.12.6, 4.13.7).
  */
 @Service
 @RequiredArgsConstructor
@@ -40,32 +47,40 @@ public class EventMediaService {
     private final EventModerationRepository moderations;
     private final UserAccountService accounts;
     private final FileStorage storage;
+    private final FileUploadProperties uploadProperties;
     private final ModerationAudit audit;
 
     public EventMedia upload(String userEmail, Long eventId, UploadedFile file) {
         User user = accounts.requireByEmail(userEmail);
         Event event = loadForChange(eventId, user);
-        String extension = file.type() == MediaType.IMAGE ? ".jpg" : ".docx";
+        enforceMediaLimit(eventId, file.type());
+
         EventMedia media = new EventMedia(event, file.type());
-        media.setStorageKey(storage.store("events/" + eventId, extension, file.content()));
-        media.setOriginalFilename(displayName(file.filename(), extension));
-        media.setContentType(file.contentType());
-        media.setSizeBytes(file.size());
+        if (file.type() == MediaType.IMAGE) {
+            SanitizedImage sanitized = stripExifAndReencode(file);
+            media.setStorageKey(storage.store("events/" + eventId, sanitized.extension(), sanitized.source()));
+            media.setOriginalFilename(displayName(file.filename(), sanitized.extension()));
+            media.setContentType(sanitized.contentType());
+            media.setSizeBytes(sanitized.size());
+        } else {
+            String ext = resolveDocumentExtension(file);
+            media.setStorageKey(storage.store("events/" + eventId, ext, file.content()));
+            media.setOriginalFilename(displayName(file.filename(), ext));
+            media.setContentType(file.contentType());
+            media.setSizeBytes(file.size());
+        }
         return attach(media, user);
     }
 
-    /** Видеоматериал — только ссылка на Google Drive (п. 4.1.7); формат ссылки проверен на входе. */
     public EventMedia addVideoLink(String userEmail, Long eventId, String url) {
         User user = accounts.requireByEmail(userEmail);
-        EventMedia media = new EventMedia(loadForChange(eventId, user), MediaType.VIDEO_LINK);
-        media.setVideoUrl(url);
+        Event event = loadForChange(eventId, user);
+        enforceMediaLimit(eventId, MediaType.VIDEO_LINK);
+        EventMedia media = new EventMedia(event, MediaType.VIDEO_LINK);
+        media.setVideoUrl(url.trim());
         return attach(media, user);
     }
 
-    /**
-     * Неопубликованный материал удаляется сразу вместе с файлом. Опубликованный помечается к удалению
-     * и остается в публичной версии до одобрения изменений модератором.
-     */
     public void remove(String userEmail, Long eventId, Long mediaId) {
         User user = accounts.requireByEmail(userEmail);
         loadForChange(eventId, user);
@@ -81,31 +96,26 @@ public class EventMediaService {
         }
     }
 
-    /** Все материалы карточки, включая ожидающие модерации. */
     @Transactional(readOnly = true)
     public List<EventMedia> listAll(Long eventId) {
         return medias.findByEventIdOrderByIdAsc(eventId);
     }
 
-    /** Файл для автора, модератора и администратора — в том числе еще не опубликованный. */
     @Transactional(readOnly = true)
     public StoredMedia authorFile(String userEmail, Long eventId, Long mediaId) {
         loadManageable(eventId, accounts.requireByEmail(userEmail));
         return file(medias.findByIdAndEventId(mediaId, eventId).orElse(null));
     }
 
-    /** Файл для посетителя: только одобренный материал опубликованной карточки. */
     @Transactional(readOnly = true)
     public StoredMedia publicFile(Long eventId, Long mediaId) {
-        boolean published = events.findById(eventId).map(e -> e.getStatus() == CardStatus.PUBLISHED).orElse(false);
+        boolean published = events.findWithDetailsById(eventId)
+                .map(e -> e.getStatus() == CardStatus.PUBLISHED && e.hasConfirmedProvider())
+                .orElse(false);
         EventMedia media = published ? medias.findByIdAndEventId(mediaId, eventId).orElse(null) : null;
         return file(media != null && media.isPublished() ? media : null);
     }
 
-    /**
-     * Одобрение модератором: добавленные материалы публикуются, отмеченные к удалению удаляются
-     * вместе с файлами после фиксации транзакции.
-     */
     void publishPending(Long eventId, User moderator) {
         for (EventMedia media : medias.findByEventIdOrderByIdAsc(eventId)) {
             switch (media.pendingChange()) {
@@ -117,10 +127,61 @@ public class EventMediaService {
         }
     }
 
-    /** У опубликованной карточки есть изменения материалов, еще не направленные на модерацию. */
     boolean hasPendingChanges(Long eventId) {
         return medias.findByEventIdOrderByIdAsc(eventId).stream()
                 .anyMatch(media -> media.pendingChange() != MediaChange.UNCHANGED);
+    }
+
+    private void enforceMediaLimit(Long eventId, MediaType type) {
+        long activeCount = medias.findByEventIdOrderByIdAsc(eventId).stream()
+                .filter(m -> m.getType() == type && !m.isRemovalRequested())
+                .count();
+        int max = switch (type) {
+            case IMAGE -> uploadProperties.maxImagesPerEvent();
+            case DOCUMENT -> uploadProperties.maxDocumentsPerEvent();
+            case VIDEO_LINK -> uploadProperties.maxVideosPerEvent();
+        };
+        if (activeCount >= max) {
+            throw new ConflictException("Достигнут предел количества материалов этого типа (" + max + ")");
+        }
+    }
+
+    /** Перекодирование изображения для удаления EXIF/GPS-метаданных и потенциальных polyglot-данных. */
+    private static SanitizedImage stripExifAndReencode(UploadedFile file) {
+        String ct = file.contentType() == null ? "image/jpeg" : file.contentType().toLowerCase(Locale.ROOT);
+        boolean keepAlpha = "image/png".equals(ct) || "image/webp".equals(ct);
+        try (InputStream in = file.content().getInputStream()) {
+            BufferedImage decoded = ImageIO.read(in);
+            if (decoded == null) {
+                throw new ConflictException("Не удалось обработать изображение");
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (keepAlpha) {
+                ImageIO.write(decoded, "png", out);
+                byte[] bytes = out.toByteArray();
+                return new SanitizedImage(".png", "image/png", bytes.length, () -> new ByteArrayInputStream(bytes));
+            }
+            BufferedImage rgb = new BufferedImage(decoded.getWidth(), decoded.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = rgb.createGraphics();
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, decoded.getWidth(), decoded.getHeight());
+            g.drawImage(decoded, 0, 0, null);
+            g.dispose();
+            ImageIO.write(rgb, "jpg", out);
+            byte[] bytes = out.toByteArray();
+            return new SanitizedImage(".jpg", "image/jpeg", bytes.length, () -> new ByteArrayInputStream(bytes));
+        } catch (IOException e) {
+            throw new ConflictException("Не удалось обработать изображение");
+        }
+    }
+
+    private static String resolveDocumentExtension(UploadedFile file) {
+        String ct = file.contentType() == null ? "" : file.contentType().toLowerCase(Locale.ROOT);
+        if ("application/pdf".equals(ct)
+                || (file.filename() != null && file.filename().toLowerCase(Locale.ROOT).endsWith(".pdf"))) {
+            return ".pdf";
+        }
+        return ".docx";
     }
 
     private EventMedia attach(EventMedia media, User user) {
@@ -147,7 +208,7 @@ public class EventMediaService {
     private Event loadForChange(Long eventId, User user) {
         Event event = loadManageable(eventId, user);
         if (!event.isEditable()) {
-            throw new ConflictException("Материалы карточки в статусе " + event.getStatus() + " изменять нельзя");
+            throw new ConflictException("Материалы карточки в текущем статусе изменять нельзя");
         }
         if (moderations.findFirstByEventIdAndDecisionIsNull(eventId).isPresent()) {
             throw new ConflictException("Изменения карточки на модерации — дождитесь решения модератора");
@@ -164,7 +225,6 @@ public class EventMediaService {
         return event;
     }
 
-    /** Только имя без пути и управляющих символов; используется для отображения и скачивания. */
     private static String displayName(String filename, String extension) {
         String name = StringUtils.getFilename(StringUtils.cleanPath(filename == null ? "" : filename.replace('\\', '/')));
         name = name == null ? "" : name.replaceAll("\\p{Cntrl}", "").trim();
@@ -172,5 +232,8 @@ public class EventMediaService {
             return "file" + extension;
         }
         return name.length() <= MAX_FILENAME_LENGTH ? name : name.substring(name.length() - MAX_FILENAME_LENGTH);
+    }
+
+    private record SanitizedImage(String extension, String contentType, long size, InputStreamSource source) {
     }
 }

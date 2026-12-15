@@ -2,6 +2,7 @@ package by.findsport.web;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,25 +13,26 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
 /**
- * Отзывы о мероприятиях: модерация перед публикацией (ТЗ п. 4.2.12, 4.14.3).
+ * Отзывы о мероприятиях: модерация перед публикацией, пагинация, средний рейтинг и удаление (ТЗ п. 4.2.12, 4.14.3).
  */
 class ReviewApiIntegrationTests extends CardApiTestSupport {
 
     @Test
-    void reviewIsPublishedOnlyAfterModeration() throws Exception {
+    void reviewIsPublishedOnlyAfterModerationAndAverageRatingIsReturned() throws Exception {
         long eventId = publish(eventJson("Турнир с отзывами", "+375291234567", "org@example.by"));
 
         mvc.perform(post("/api/v1/events/{id}/reviews", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":5,\"body\":\"Отличное мероприятие, все пришли\"}"))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ON_MODERATION"))
                 .andExpect(jsonPath("$.rating").value(5));
 
         // До решения модератора отзыв не виден гостю
         mvc.perform(get("/api/v1/events/{id}/reviews", eventId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements").value(0));
 
         long reviewId = reviewId();
         mvc.perform(post("/api/v1/moderation/reviews/{id}/approve", reviewId).with(as(MODERATOR)))
@@ -39,9 +41,17 @@ class ReviewApiIntegrationTests extends CardApiTestSupport {
 
         mvc.perform(get("/api/v1/events/{id}/reviews", eventId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].rating").value(5))
-                .andExpect(jsonPath("$[0].body").value("Отличное мероприятие, все пришли"));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.averageRating").value(5.0))
+                .andExpect(jsonPath("$.content[0].rating").value(5))
+                .andExpect(jsonPath("$.content[0].body").value("Отличное мероприятие, все пришли"));
+
+        // Автор может удалить свой отзыв
+        mvc.perform(delete("/api/v1/events/{eventId}/reviews/{id}", eventId, reviewId).with(as(USER)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/events/{id}/reviews", eventId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test
@@ -51,7 +61,7 @@ class ReviewApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/reviews", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":4,\"body\":\"Хорошо\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
 
         mvc.perform(post("/api/v1/events/{id}/reviews", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -66,10 +76,9 @@ class ReviewApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/reviews", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":1,\"body\":\"Спорный отзыв\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         long reviewId = reviewId();
 
-        // Причина обязательна (п. 4.14.3)
         mvc.perform(post("/api/v1/moderation/reviews/{id}/reject", reviewId).with(as(MODERATOR))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"  \"}"))
                 .andExpect(status().isUnprocessableEntity());
@@ -81,9 +90,8 @@ class ReviewApiIntegrationTests extends CardApiTestSupport {
                 .andExpect(jsonPath("$.rejectionReason").value("Оскорбление участников"));
 
         mvc.perform(get("/api/v1/events/{id}/reviews", eventId))
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.content", hasSize(0)));
 
-        // Автор видит решение и причину
         mvc.perform(get("/api/v1/account/reviews").with(as(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].status").value("REJECTED"))
@@ -96,7 +104,7 @@ class ReviewApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/events/{id}/reviews", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":5,\"body\":\"Отлично\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         long reviewId = reviewId();
 
         mvc.perform(post("/api/v1/moderation/reviews/{id}/approve", reviewId).with(as(USER)))
@@ -124,13 +132,13 @@ class ReviewApiIntegrationTests extends CardApiTestSupport {
     }
 
     @Test
-    void userRoleCannotModerateButModeratorCan() throws Exception {
+    void userRoleCannotModerateButAdminCan() throws Exception {
         createUser("admin-review@example.by", UserRole.ADMIN);
         long eventId = publish(eventJson("Турнир с отзывами", "+375291234567", "org@example.by"));
         mvc.perform(post("/api/v1/events/{id}/reviews", eventId).with(as(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":5,\"body\":\"Отлично\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         long reviewId = reviewId();
         mvc.perform(post("/api/v1/moderation/reviews/{id}/approve", reviewId).with(as("admin-review@example.by")))
                 .andExpect(status().isOk());

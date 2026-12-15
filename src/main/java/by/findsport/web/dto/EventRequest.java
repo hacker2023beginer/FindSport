@@ -4,6 +4,8 @@ import by.findsport.domain.EventType;
 import by.findsport.web.validation.BelarusPhone;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -11,13 +13,13 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Карточка мероприятия от поставщика (ТЗ п. 4.2.6, 4.9.3, 4.9.6, 5.3). Обязательные поля модерации
- * по п. 4.14.2: название, дата/время, локация; возрастной ценз задается диапазоном ageMin–ageMax.
+ * Карточка мероприятия от поставщика (ТЗ п. 4.2.6, 4.9.3, 4.9.6, 5.3).
  */
 public record EventRequest(
         @NotNull Long providerId,
@@ -32,6 +34,8 @@ public record EventRequest(
         OffsetDateTime endsAt,
         @NotNull Long regionId,
         @NotNull @Valid AddressDto address,
+        @DecimalMin("51.0") @DecimalMax("56.5") BigDecimal latitude,
+        @DecimalMin("23.0") @DecimalMax("33.5") BigDecimal longitude,
         @Min(0) @Max(120) Integer ageMin,
         @Min(0) @Max(120) Integer ageMax,
         @Positive Integer participantLimit,
@@ -48,6 +52,11 @@ public record EventRequest(
     @AssertTrue(message = "Максимальный возраст не может быть меньше минимального")
     public boolean isAgeRangeValid() {
         return ageMin == null || ageMax == null || ageMax >= ageMin;
+    }
+
+    @AssertTrue(message = "Укажите обе координаты (широту и долготу) либо оставьте обе пустыми")
+    public boolean isCoordinatesPairValid() {
+        return (latitude == null) == (longitude == null);
     }
 
     @AssertTrue(message = "Укажите телефон или e-mail для связи")

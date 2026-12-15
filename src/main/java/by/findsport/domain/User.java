@@ -12,6 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -87,16 +88,24 @@ public class User extends BaseEntity {
     @Column(name = "deletion_requested_at")
     private Instant deletionRequestedAt;
 
-    /** Многофакторная аутентификация включена (п. 4.13.3): только для административных учетных записей. */
+    /** Момент завершения удаления и анонимизации учетной записи. */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    /** Многофакторная аутентификация включена (п. 4.13.3): для администратора и модератора. */
     @Column(name = "mfa_enabled", nullable = false)
     private boolean mfaEnabled;
 
-    /** Секрет генерации кодов TOTP; хранится в БД и не выводится в интерфейс после включения. */
-    @Column(name = "mfa_secret", length = 64)
+    /** Зашифрованный секрет генерации кодов TOTP (AES-256-GCM). */
+    @Column(name = "mfa_secret", length = 512)
     private String mfaSecret;
 
     @Column(name = "mfa_enabled_at")
     private Instant mfaEnabledAt;
+
+    /** Последний принятый временной шаг TOTP — защита от повторного использования кода (replay). */
+    @Column(name = "last_mfa_step")
+    private Long lastMfaStep;
 
     @ManyToMany
     @JoinTable(name = "user_sport_interest",
@@ -111,7 +120,7 @@ public class User extends BaseEntity {
     private Set<Event> favoriteEvents = new HashSet<>();
 
     public User(String email, String passwordHash, UserRole role) {
-        this.email = email.toLowerCase();
+        this.email = email.toLowerCase(Locale.ROOT);
         this.passwordHash = passwordHash;
         this.role = role;
     }
@@ -129,5 +138,15 @@ public class User extends BaseEntity {
     /** Модератор и администратор могут исправлять чужие карточки (Приложение 2, сноска *). */
     public boolean canManageAnyCard() {
         return role == UserRole.MODERATOR || role == UserRole.ADMIN;
+    }
+
+    /** MFA доступна административным ролям (ТЗ п. 4.13.3). */
+    public boolean canUseMfa() {
+        return role == UserRole.ADMIN || role == UserRole.MODERATOR;
+    }
+
+    /** Учетная запись удалена/анонимизирована. */
+    public boolean isDeleted() {
+        return deletedAt != null;
     }
 }

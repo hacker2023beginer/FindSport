@@ -88,8 +88,7 @@ class SyntheticDataGeneratorTests {
         assertThat(users.findByEmail("seed-provider-0@example.by")).isPresent();
         assertThat(notifications.count()).isPositive();
         assertThat(bookings.findByUserIdOrderByCreatedAtDesc(
-                users.findByEmail("user@findsport.by").orElseThrow().getId(),
-                PageRequest.of(0, 20)).getContent())
+                users.findByEmail("user@findsport.by").orElseThrow().getId()))
                 .extracting(booking -> booking.getStatus())
                 .contains(BookingStatus.SUBMITTED);
 

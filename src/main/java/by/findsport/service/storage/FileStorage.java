@@ -1,9 +1,11 @@
 package by.findsport.service.storage;
 
 import by.findsport.config.FileUploadProperties;
+import by.findsport.service.exception.NotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -17,11 +19,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Файловое хранилище загруженных материалов (ТЗ п. 4.13.7): каталог вне исполняемых каталогов
- * и статики приложения, имя файла генерируется сервером — исходное имя клиента в путь не попадает.
- * <p>
- * Файлы согласованы с транзакцией БД: записанный файл удаляется при откате, а удаление
- * файла выполняется только после фиксации транзакции.
+ * Файловое хранилище загруженных материалов (ТЗ п. 4.13.7): каталог вне приложения и статики,
+ * безопасное переименование с откатом при ошибке транзакции.
  */
 @Slf4j
 @Component
@@ -33,7 +32,6 @@ public class FileStorage {
         this.root = properties.storageDir().toAbsolutePath().normalize();
     }
 
-    /** Сохраняет содержимое и возвращает ключ хранилища вида {@code <directory>/<uuid><extension>}. */
     public String store(String directory, String extension, InputStreamSource content) {
         String key = directory + "/" + UUID.randomUUID() + extension;
         Path target = resolve(key);
@@ -42,7 +40,7 @@ public class FileStorage {
             Path temp = Files.createTempFile(target.getParent(), ".upload-", ".tmp");
             try (InputStream in = content.getInputStream()) {
                 Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
-                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+                moveSafely(temp, target);
             } finally {
                 Files.deleteIfExists(temp);
             }
@@ -56,12 +54,11 @@ public class FileStorage {
     public Resource load(String key) {
         Path path = resolve(key);
         if (!Files.isRegularFile(path)) {
-            throw new UncheckedIOException(new IOException("Файл отсутствует в хранилище: " + key));
+            throw new NotFoundException("Файл отсутствует в хранилище");
         }
         return new PathResource(path);
     }
 
-    /** Удаляет файл после успешной фиксации транзакции, удалившей запись о нем. */
     public void deleteAfterCommit(String key) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             deleteQuietly(key);
@@ -73,6 +70,14 @@ public class FileStorage {
                 deleteQuietly(key);
             }
         });
+    }
+
+    private static void moveSafely(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private void onRollback(Runnable action) {
@@ -97,7 +102,6 @@ public class FileStorage {
         }
     }
 
-    /** Ключ формирует только сервер, но выход за пределы хранилища дополнительно запрещен. */
     private Path resolve(String key) {
         Path path = root.resolve(key).normalize();
         if (!path.startsWith(root)) {

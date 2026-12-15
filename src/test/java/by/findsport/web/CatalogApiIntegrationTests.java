@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import by.findsport.DatabaseCleaner;
 import by.findsport.TestcontainersConfiguration;
 import by.findsport.domain.Address;
 import by.findsport.domain.CardStatus;
@@ -39,24 +40,18 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Каталог, поиск, фильтры и карта (ТЗ п. 4.6.2–4.6.4, 4.7, 4.9.4, 4.10.3):
- * поиск по всем типам объектов и полям, регистронезависимость и частичное совпадение,
- * совместная работа фильтров, сортировка, общее число результатов и постраничный вывод,
- * сохранение параметров в URL, метки карты и отсутствие черновиков в публичной выдаче.
+ * Каталог, поиск, фильтры и карта на реальном PostgreSQL (без @Transactional на MockMvc).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 @Import(TestcontainersConfiguration.class)
 class CatalogApiIntegrationTests {
 
     private static final String PASSWORD = "Secret-123";
     private static final String OWNER = "catalog-owner@example.by";
     private static final String MODERATOR = "catalog-moderator@example.by";
-    /** Мероприятия начинаются через 10 дней — так дата в фильтре однозначна. */
     private static final int START_IN_DAYS = 10;
 
     @Autowired
@@ -73,6 +68,8 @@ class CatalogApiIntegrationTests {
     private SportRepository sports;
     @Autowired
     private ProviderRepository providers;
+    @Autowired
+    private DatabaseCleaner dbCleaner;
 
     private Region minsk;
     private Region gomel;
@@ -82,10 +79,11 @@ class CatalogApiIntegrationTests {
 
     @BeforeEach
     void setUp() {
-        minsk = regions.findAll().stream().filter(r -> r.getCode().equals("MINSK")).findFirst().orElseThrow();
-        gomel = regions.findAll().stream().filter(r -> r.getCode().equals("GOMEL")).findFirst().orElseThrow();
-        running = sports.save(new Sport("RUNNING", new LocalizedText("Бег", "Running")));
-        swimming = sports.save(new Sport("SWIMMING", new LocalizedText("Плавание", "Swimming")));
+        dbCleaner.clean();
+        minsk = regions.findByCode("MINSK").orElseThrow();
+        gomel = regions.findByCode("GOMEL").orElseThrow();
+        running = sports.findByCode("running").orElseThrow();
+        swimming = sports.findByCode("swimming").orElseThrow();
 
         User owner = new User(OWNER, passwordEncoder.encode(PASSWORD), UserRole.PROVIDER);
         owner.setEmailVerified(true);
@@ -363,7 +361,7 @@ class CatalogApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nearestEvents.length()").value(1))
                 .andExpect(jsonPath("$.nearestEvents[0].title").value("Ближайший забег"))
-                .andExpect(jsonPath("$.popularSports[?(@.code == 'RUNNING')].eventCount").value(1))
+                .andExpect(jsonPath("$.popularSports[?(@.code == 'running')].eventCount").value(1))
                 .andExpect(jsonPath("$.regions[?(@.code == 'MINSK')].name").value("г. Минск"));
     }
 

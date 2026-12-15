@@ -10,11 +10,17 @@ import by.findsport.repository.BookingRepository;
 import by.findsport.service.command.EventCommand;
 import by.findsport.service.command.OfferCommand;
 import by.findsport.service.exception.ConflictException;
+import by.findsport.service.exception.FieldRejectedException;
 import by.findsport.service.exception.InvalidReferenceException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -43,6 +49,8 @@ class EventCardWriter {
         event.setEndsAt(command.endsAt());
         event.setRegion(references.region(command.regionId()));
         event.setAddress(command.address());
+        event.setLatitude(command.latitude());
+        event.setLongitude(command.longitude());
         event.setAgeMin(command.ageMin());
         event.setAgeMax(command.ageMax());
         event.setParticipantLimit(command.participantLimit());
@@ -57,35 +65,31 @@ class EventCardWriter {
         mergeOffers(event, command);
     }
 
-    /** Проверка ссылок версии без изменения карточки — перед сохранением правок на модерацию. */
     void validate(Event event, EventCommand command) {
         references.region(command.regionId());
         references.sports(command.sportIds());
         existingOffers(event, command);
     }
 
-    /** Изменены поля, признаваемые существенными (п. 4.14.1); медиафайлы учитываются при их загрузке. */
+    /** Изменены поля, признаваемые существенными (ТЗ п. 4.14.1). */
     static boolean hasEssentialChanges(Event event, EventCommand command) {
         return !EssentialFields.of(event).equals(EssentialFields.of(command));
     }
 
-    /**
-     * Предложения сопоставляются по id, чтобы не терять ссылки из существующих заявок.
-     * Предложение без идентификатора сопоставляется с действующим по названию и цене: иначе
-     * одобрение правок пересоздавало бы предложения и рвало ссылки заявок участников (п. 4.2.9).
-     * Предложение с заявками удалить нельзя — заявка остается в истории (п. 4.2.10).
-     */
     private void mergeOffers(Event event, EventCommand command) {
         Map<Long, EventOffer> existing = existingOffers(event, command);
         Set<EventOffer> result = new LinkedHashSet<>();
         Set<Long> used = new HashSet<>();
         for (OfferCommand offerCommand : command.offers()) {
             if (offerCommand.id() != null) {
+                if (!used.add(offerCommand.id())) {
+                    throw new FieldRejectedException("offers", "Повторяющийся идентификатор предложения: "
+                            + offerCommand.id());
+                }
                 EventOffer offer = existing.get(offerCommand.id());
                 offer.setTitle(offerCommand.title());
                 offer.setPrice(offerCommand.price());
                 result.add(offer);
-                used.add(offer.getId());
                 continue;
             }
             EventOffer match = matchByTitleAndPrice(event.getOffers(), offerCommand, used);
@@ -98,17 +102,27 @@ class EventCardWriter {
             }
             result.add(new EventOffer(event, offerCommand.title(), offerCommand.price()));
         }
-        for (EventOffer removed : event.getOffers()) {
-            if (!result.contains(removed) && bookings.countByOfferId(removed.getId()) > 0) {
-                throw new ConflictException("Предложение «" + removed.getTitle().getRu()
-                        + "» нельзя удалить: на него есть заявки участников");
+
+        List<EventOffer> toRemove = event.getOffers().stream()
+                .filter(offer -> !result.contains(offer) && offer.getId() != null)
+                .toList();
+        if (!toRemove.isEmpty()) {
+            Map<Long, Long> bookingCounts = new HashMap<>();
+            List<Long> removedIds = toRemove.stream().map(BaseEntity::getId).toList();
+            for (Object[] row : bookings.countByOfferIdIn(removedIds)) {
+                bookingCounts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+            for (EventOffer removed : toRemove) {
+                if (bookingCounts.getOrDefault(removed.getId(), 0L) > 0) {
+                    throw new ConflictException("Предложение «" + removed.getTitle().getRu()
+                            + "» нельзя удалить: на него есть заявки участников");
+                }
             }
         }
         event.getOffers().retainAll(result);
         event.getOffers().addAll(result);
     }
 
-    /** Действующее предложение с тем же названием и ценой, еще не занятое другим пунктом формы. */
     private static EventOffer matchByTitleAndPrice(Set<EventOffer> offers, OfferCommand command, Set<Long> used) {
         return offers.stream()
                 .filter(offer -> offer.getId() != null && !used.contains(offer.getId()))
@@ -132,23 +146,60 @@ class EventCardWriter {
         return existing;
     }
 
-    private record EssentialFields(LocalizedText title, LocalizedText description, Instant startsAt, Instant endsAt,
-                                   Long regionId, Address address) {
+    private record OfferKey(LocalizedText title, BigDecimal price) {
+        static OfferKey of(LocalizedText title, BigDecimal price) {
+            return new OfferKey(title, price.setScale(2, RoundingMode.HALF_UP));
+        }
+    }
+
+    private record EssentialFields(
+            LocalizedText title,
+            LocalizedText description,
+            LocalizedText conditions,
+            Instant startsAt,
+            Instant endsAt,
+            Long regionId,
+            Address address,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            Integer ageMin,
+            Integer ageMax,
+            Integer participantLimit,
+            Instant registrationDeadline,
+            List<OfferKey> offers) {
 
         static EssentialFields of(Event event) {
-            return new EssentialFields(event.getTitle(), event.getDescription(),
+            List<OfferKey> offerKeys = event.getOffers().stream()
+                    .map(o -> OfferKey.of(o.getTitle(), o.getPrice()))
+                    .sorted(Comparator.comparing(OfferKey::price).thenComparing(k -> k.title().getRu()))
+                    .toList();
+            return new EssentialFields(event.getTitle(), event.getDescription(), event.getConditions(),
                     toInstant(event.getStartsAt()), toInstant(event.getEndsAt()),
-                    event.getRegion().getId(), event.getAddress());
+                    event.getRegion().getId(), event.getAddress(),
+                    scaleCoord(event.getLatitude()), scaleCoord(event.getLongitude()),
+                    event.getAgeMin(), event.getAgeMax(), event.getParticipantLimit(),
+                    toInstant(event.getRegistrationDeadline()), offerKeys);
         }
 
         static EssentialFields of(EventCommand command) {
-            return new EssentialFields(command.title(), command.description(),
+            List<OfferKey> offerKeys = command.offers().stream()
+                    .map(o -> OfferKey.of(o.title(), o.price()))
+                    .sorted(Comparator.comparing(OfferKey::price).thenComparing(k -> k.title().getRu()))
+                    .toList();
+            return new EssentialFields(command.title(), command.description(), command.conditions(),
                     toInstant(command.startsAt()), toInstant(command.endsAt()),
-                    command.regionId(), command.address());
+                    command.regionId(), command.address(),
+                    scaleCoord(command.latitude()), scaleCoord(command.longitude()),
+                    command.ageMin(), command.ageMax(), command.participantLimit(),
+                    toInstant(command.registrationDeadline()), offerKeys);
         }
 
         private static Instant toInstant(OffsetDateTime value) {
             return value == null ? null : value.toInstant();
+        }
+
+        private static BigDecimal scaleCoord(BigDecimal value) {
+            return value == null ? null : value.setScale(6, RoundingMode.HALF_UP);
         }
     }
 }

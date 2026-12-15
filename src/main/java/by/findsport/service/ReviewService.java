@@ -3,27 +3,30 @@ package by.findsport.service;
 import by.findsport.domain.CardStatus;
 import by.findsport.domain.Event;
 import by.findsport.domain.EventReview;
+import by.findsport.domain.NotificationType;
 import by.findsport.domain.User;
-import by.findsport.repository.EventReviewRepository;
 import by.findsport.repository.EventRepository;
+import by.findsport.repository.EventReviewRepository;
 import by.findsport.service.exception.ConflictException;
 import by.findsport.service.exception.FieldRejectedException;
 import by.findsport.service.exception.ForbiddenException;
 import by.findsport.service.exception.NotFoundException;
+import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Отзывы авторизованных пользователей о мероприятиях (ТЗ п. 4.2.12).
- * Отзыв публикуется только после одобрения модератором (п. 4.14); автор видит
- * решение и причину отклонения.
+ * Отзывы авторизованных пользователей о мероприятиях (ТЗ п. 4.2.12, 4.14.3).
+ * Учитывает административную настройку {@code review.auto_publish} и уведомляет автора о решении модератора.
  */
 @Service
 @RequiredArgsConstructor
@@ -33,14 +36,15 @@ public class ReviewService {
     private final EventReviewRepository reviews;
     private final EventRepository events;
     private final UserAccountService accounts;
+    private final PlatformSettingsService settings;
+    private final NotificationService notifications;
     private final Clock clock;
 
-    /** Подача отзыва: отзыв сразу уходит на модерацию (п. 4.2.12, 4.14.1). */
     public EventReview submit(String userEmail, Long eventId, short rating, String body) {
         User user = accounts.requireByEmail(userEmail);
-        Event event = events.findById(eventId)
+        Event event = events.findWithDetailsById(eventId)
                 .orElseThrow(() -> new NotFoundException("Мероприятие не найдено"));
-        if (event.getStatus() != CardStatus.PUBLISHED) {
+        if (event.getStatus() != CardStatus.PUBLISHED || !event.hasConfirmedProvider()) {
             throw new NotFoundException("Мероприятие не найдено");
         }
         if (rating < 1 || rating > 5) {
@@ -52,73 +56,109 @@ public class ReviewService {
         if (reviews.findByEventIdAndUserId(eventId, user.getId()).isPresent()) {
             throw new ConflictException("Вы уже оставляли отзыв об этом мероприятии");
         }
-        return reviews.save(new EventReview(event, user, rating, body.trim()));
+        EventReview review = new EventReview(event, user, rating, body.trim());
+        if (settings.isReviewAutoPublish()) {
+            review.publishAutomatically(Instant.now(clock));
+        }
+        return reviews.save(review);
     }
 
-    /** Опубликованные отзывы мероприятия — публичная карточка. */
     @Transactional(readOnly = true)
-    public List<EventReview> published(Long eventId) {
-        return reviews.findByEventIdAndStatusOrderByCreatedAtDesc(eventId, CardStatus.PUBLISHED);
+    public Page<EventReview> published(Long eventId, int page, int size) {
+        Event event = events.findWithDetailsById(eventId)
+                .orElseThrow(() -> new NotFoundException("Мероприятие не найдено"));
+        if (event.getStatus() != CardStatus.PUBLISHED || !event.hasConfirmedProvider()) {
+            throw new NotFoundException("Мероприятие не найдено");
+        }
+        return reviews.findByEventIdAndStatus(eventId, CardStatus.PUBLISHED,
+                PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
     }
 
-    /** История отзывов пользователя (п. 4.2.5). */
+    @Transactional(readOnly = true)
+    public Double averageRating(Long eventId) {
+        return reviews.averagePublishedRating(eventId);
+    }
+
     @Transactional(readOnly = true)
     public Page<EventReview> own(String userEmail, int page, int size) {
         User user = accounts.requireByEmail(userEmail);
-        return reviews.findByUserIdOrderByCreatedAtDesc(user.getId(),
-                PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"))));
+        return reviews.findByUserId(user.getId(),
+                PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
     }
 
-    /** Очередь модерации отзывов (п. 4.14.3). */
     @Transactional(readOnly = true)
     public Page<EventReview> queue(int page, int size) {
-        return reviews.findByStatusOrderByCreatedAtAsc(CardStatus.ON_MODERATION,
-                PageRequest.of(page, size, Sort.by(Sort.Order.asc("createdAt"))));
+        return reviews.findByStatus(CardStatus.ON_MODERATION,
+                PageRequest.of(page, size, Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id"))));
     }
 
-    /** Одобрение отзыва модератором — отзыв становится публичным. */
     public EventReview approve(String moderatorEmail, Long reviewId) {
         User moderator = accounts.requireByEmail(moderatorEmail);
         EventReview review = requirePending(reviewId);
         review.approve(moderator, Instant.now(clock));
+        String title = review.getEvent().getTitle().get(review.getUser().getPreferredLanguage());
+        notifications.notifyLocalized(review.getUser(), NotificationType.MODERATION_DECISION,
+                "notification.review.approved.title", new Object[]{title},
+                "notification.review.approved.body", new Object[]{title},
+                "/events/" + review.getEvent().getId());
         return review;
     }
 
-    /** Отклонение отзыва с обязательной причиной (п. 4.14.3). */
     public EventReview reject(String moderatorEmail, Long reviewId, String reason) {
         if (reason == null || reason.isBlank()) {
             throw new FieldRejectedException("reason", "Укажите причину отклонения");
         }
         User moderator = accounts.requireByEmail(moderatorEmail);
         EventReview review = requirePending(reviewId);
-        review.reject(moderator, reason.trim(), Instant.now(clock));
+        String trimmed = reason.trim();
+        review.reject(moderator, trimmed, Instant.now(clock));
+        String title = review.getEvent().getTitle().get(review.getUser().getPreferredLanguage());
+        notifications.notifyLocalized(review.getUser(), NotificationType.MODERATION_DECISION,
+                "notification.review.rejected.title", new Object[]{title},
+                "notification.review.rejected.body", new Object[]{title, trimmed},
+                "/events/" + review.getEvent().getId());
         return review;
     }
 
-    /** Реестр отзывов для административной панели (п. 4.5.8). */
     @Transactional(readOnly = true)
-    public Page<EventReview> all(int page, int size) {
-        return reviews.findAllByOrderByCreatedAtDesc(
-                PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"))));
+    public Page<EventReview> forAdmin(CardStatus status, Long moderatorId, Instant from, Instant to,
+                                      int page, int size) {
+        Specification<EventReview> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (moderatorId != null) {
+                predicates.add(cb.equal(root.get("moderator").get("id"), moderatorId));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), to));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        return reviews.findAll(spec,
+                PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
     }
 
-    private EventReview requirePending(Long reviewId) {
-        EventReview review = reviews.findById(reviewId)
-                .orElseThrow(() -> new NotFoundException("Отзыв не найден"));
-        if (review.getStatus() != CardStatus.ON_MODERATION) {
-            throw new ConflictException("Отзыв уже рассмотрен");
-        }
-        return review;
-    }
-
-    /** Отзыв может удалить только автор или модератор. */
     public void delete(String userEmail, Long reviewId) {
         User user = accounts.requireByEmail(userEmail);
-        EventReview review = reviews.findById(reviewId)
+        EventReview review = reviews.findWithDetailsById(reviewId)
                 .orElseThrow(() -> new NotFoundException("Отзыв не найден"));
         if (!review.getUser().getId().equals(user.getId()) && !user.canManageAnyCard()) {
             throw new ForbiddenException("Нет прав удалить этот отзыв");
         }
         reviews.delete(review);
+    }
+
+    private EventReview requirePending(Long reviewId) {
+        EventReview review = reviews.findWithDetailsById(reviewId)
+                .orElseThrow(() -> new NotFoundException("Отзыв не найден"));
+        if (review.getStatus() != CardStatus.ON_MODERATION) {
+            throw new ConflictException("Отзыв уже рассмотрен");
+        }
+        return review;
     }
 }

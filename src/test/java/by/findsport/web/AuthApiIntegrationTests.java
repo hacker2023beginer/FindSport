@@ -12,9 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import by.findsport.CapturingMailSender;
+import by.findsport.DatabaseCleaner;
 import by.findsport.TestcontainersConfiguration;
 import by.findsport.config.PublicFormRateLimitFilter;
-import by.findsport.domain.LocalizedText;
 import by.findsport.domain.Region;
 import by.findsport.domain.Sport;
 import by.findsport.domain.User;
@@ -23,6 +23,8 @@ import by.findsport.repository.RegionRepository;
 import by.findsport.repository.SportRepository;
 import by.findsport.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,30 +37,24 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Регистрация, вход и права доступа (неделя 3) на реальном PostgreSQL: приемочный сценарий
- * «регистрация → подтверждение → вход → профиль» (ТЗ Приложение 3), ограничение неуспешных входов (п. 4.2.3),
- * восстановление доступа, завершение сессии, матрица ролей (Приложение 2),
- * частота публичных форм (п. 4.2.14) и недоступность почты (п. 4.2.16).
+ * Регистрация, вход, сессии и права доступа на реальном PostgreSQL без @Transactional на MockMvc.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 @Import(TestcontainersConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class AuthApiIntegrationTests {
 
     private static final String PASSWORD = "Secret-123";
-    /** Разные адреса клиентов, чтобы серии входов не упирались в ограничение частоты форм. */
     private static final AtomicInteger CLIENT = new AtomicInteger();
 
     @Autowired
@@ -77,9 +73,14 @@ class AuthApiIntegrationTests {
     private CapturingMailSender mail;
     @Autowired
     private PublicFormRateLimitFilter rateLimit;
+    @Autowired
+    private DatabaseCleaner dbCleaner;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @BeforeEach
     void setUp() {
+        dbCleaner.clean();
         mail.reset();
         rateLimit.reset();
     }
@@ -100,8 +101,8 @@ class AuthApiIntegrationTests {
         assertThat(created.getPasswordHash()).startsWith("$2").doesNotContain(PASSWORD);
         assertThat(mail.sent()).singleElement().satisfies(message -> {
             assertThat(message.getTo()).containsExactly("maria@example.by");
-            assertThat(message.getSubject()).contains("подтвердите e-mail");
-            assertThat(message.getText()).contains("http://localhost:8080/verify-email.html?token=");
+            assertThat(message.getSubject()).contains("FindSport");
+            assertThat(message.getText()).contains("http://localhost:8080/verify-email?token=");
         });
 
         // До подтверждения адреса вход невозможен (п. 4.2.2)
@@ -118,22 +119,22 @@ class AuthApiIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("token", token))))
                 .andExpect(status().isBadRequest());
 
-        MockHttpSession session = signIn("maria@example.by", PASSWORD);
-        mvc.perform(get("/api/v1/auth/me").session(session))
+        Cookie session = signIn("maria@example.by", PASSWORD);
+        mvc.perform(get("/api/v1/auth/me").cookie(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("maria@example.by"))
                 .andExpect(jsonPath("$.role").value("USER"))
                 .andExpect(jsonPath("$.displayName").value("Мария"));
 
-        Region minsk = regions.findAll().stream().filter(r -> r.getCode().equals("MINSK")).findFirst().orElseThrow();
-        Sport running = sports.save(new Sport("RUNNING", new LocalizedText("Бег", "Running")));
+        Region minsk = regions.findByCode("MINSK").orElseThrow();
+        Sport running = sports.findByCode("running").orElseThrow();
         var profile = json.createObjectNode()
                 .put("displayName", "Мария Соколова")
                 .put("phone", "+375297654321")
                 .put("regionId", minsk.getId())
                 .put("preferredLanguage", "EN");
         profile.putArray("sportIds").add(running.getId());
-        mvc.perform(put("/api/v1/account/profile").session(session).with(csrf())
+        mvc.perform(put("/api/v1/account/profile").cookie(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName").value("Мария Соколова"))
@@ -141,14 +142,14 @@ class AuthApiIntegrationTests {
                 .andExpect(jsonPath("$.sportInterests[0].name").value("Бег"))
                 .andExpect(jsonPath("$.preferredLanguage").value("EN"));
 
-        mvc.perform(put("/api/v1/account/settings").session(session).with(csrf())
+        mvc.perform(put("/api/v1/account/settings").cookie(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(Map.of("personalizationConsent", true, "emailNotifications", false))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.personalizationConsent").value(true))
                 .andExpect(jsonPath("$.emailNotifications").value(false));
 
-        mvc.perform(get("/api/v1/account/profile").session(session).header("Accept-Language", "en"))
+        mvc.perform(get("/api/v1/account/profile").cookie(session).header("Accept-Language", "en"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("maria@example.by"))
                 .andExpect(jsonPath("$.phone").value("+375297654321"))
@@ -156,11 +157,10 @@ class AuthApiIntegrationTests {
                 .andExpect(jsonPath("$.emailVerified").value(true))
                 .andExpect(jsonPath("$.consentsAcceptedAt").isNotEmpty());
 
-        // Завершение сессии: после выхода закрытые функции недоступны (ТЗ п. 6.7, «истекшая сессия»)
-        mvc.perform(post("/api/v1/auth/logout").session(session).with(csrf()))
+        // Завершение сессии: после выхода закрытые функции недоступны
+        mvc.perform(post("/api/v1/auth/logout").cookie(session).with(csrf()))
                 .andExpect(status().isNoContent());
-        assertThat(session.isInvalid()).isTrue();
-        mvc.perform(get("/api/v1/account/profile").session(session))
+        mvc.perform(get("/api/v1/account/profile").cookie(session))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -255,7 +255,7 @@ class AuthApiIntegrationTests {
         assertThat(mail.sent()).isEmpty();
         forgot("lost@example.by").andExpect(status().isAccepted());
         String token = mail.lastTokenFor("lost@example.by");
-        assertThat(mail.sent().getLast().getText()).contains("/reset-password.html?token=");
+        assertThat(mail.sent().getLast().getText()).contains("/reset-password?token=");
 
         mvc.perform(post("/api/v1/auth/password/reset").with(csrf()).with(fromNewClient())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -278,14 +278,14 @@ class AuthApiIntegrationTests {
     @Test
     void passwordChangeRequiresCurrentPassword() throws Exception {
         createUser("owner@example.by", UserRole.USER);
-        MockHttpSession session = signIn("owner@example.by", PASSWORD);
+        Cookie session = signIn("owner@example.by", PASSWORD);
 
-        mvc.perform(put("/api/v1/account/password").session(session).with(csrf())
+        mvc.perform(put("/api/v1/account/password").cookie(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(Map.of("currentPassword", "Wrong-pass1", "newPassword", "New-pass-42"))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.errors[0].field").value("currentPassword"));
-        mvc.perform(put("/api/v1/account/password").session(session).with(csrf())
+        mvc.perform(put("/api/v1/account/password").cookie(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(Map.of("currentPassword", PASSWORD, "newPassword", "New-pass-42"))))
                 .andExpect(status().isOk());
@@ -294,32 +294,44 @@ class AuthApiIntegrationTests {
     }
 
     @Test
-    void accountDeletionRequestIsRecorded() throws Exception {
-        createUser("leaving@example.by", UserRole.USER);
-        MockHttpSession session = signIn("leaving@example.by", PASSWORD);
+    void accountDeletionAnonymizesPersonalDataAndExportsJsonBeforeDeletion() throws Exception {
+        User created = createUser("leaving@example.by", UserRole.USER);
+        Cookie session = signIn("leaving@example.by", PASSWORD);
 
-        mvc.perform(delete("/api/v1/account").session(session).with(csrf()))
+        // Выгрузка ПД в JSON до удаления (ТЗ п. 8.7)
+        mvc.perform(get("/api/v1/account/export").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"findsport-personal-data.json\""))
+                .andExpect(jsonPath("$.profile.email").value("leaving@example.by"));
+
+        mvc.perform(delete("/api/v1/account").cookie(session).with(csrf()))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.deletionRequestedAt").isNotEmpty());
-        assertThat(users.findByEmail("leaving@example.by").orElseThrow().getDeletionRequestedAt()).isNotNull();
+
+        User anonymized = users.findById(created.getId()).orElseThrow();
+        assertThat(anonymized.getDeletionRequestedAt()).isNotNull();
+        assertThat(anonymized.getDeletedAt()).isNotNull();
+        assertThat(anonymized.isBlocked()).isTrue();
+        assertThat(anonymized.getEmail()).startsWith("deleted-").endsWith("@findsport.invalid");
+        assertThat(anonymized.getDisplayName()).isNull();
     }
 
     @Test
     void profileEndpointsOnlyTouchOwnAccount() throws Exception {
         createUser("alice@example.by", UserRole.USER);
         createUser("bob@example.by", UserRole.USER);
-        MockHttpSession alice = signIn("alice@example.by", PASSWORD);
+        Cookie alice = signIn("alice@example.by", PASSWORD);
 
         var profile = json.createObjectNode().put("displayName", "Алиса").put("preferredLanguage", "RU");
         profile.putArray("sportIds");
-        mvc.perform(put("/api/v1/account/profile").session(alice).with(csrf())
+        mvc.perform(put("/api/v1/account/profile").cookie(alice).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(profile)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("alice@example.by"));
 
         assertThat(users.findByEmail("bob@example.by").orElseThrow().getDisplayName()).isNull();
-        // Реестр учетных записей с чужими данными доступен только администратору
-        mvc.perform(get("/api/v1/admin/users").session(alice)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/users").cookie(alice)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -329,31 +341,30 @@ class AuthApiIntegrationTests {
         createUser("moderator@example.by", UserRole.MODERATOR);
         createUser("admin@example.by", UserRole.ADMIN);
 
-        // Гость: публичные разделы доступны, личный кабинет — нет
         mvc.perform(get("/api/v1/events")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/account/profile"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
 
-        MockHttpSession user = signIn("user@example.by", PASSWORD);
-        mvc.perform(get("/api/v1/account/profile").session(user)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/provider/events").session(user)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/moderation/events").session(user)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/admin/users").session(user))
+        Cookie user = signIn("user@example.by", PASSWORD);
+        mvc.perform(get("/api/v1/account/profile").cookie(user)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/provider/events").cookie(user)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/moderation/events").cookie(user)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/users").cookie(user))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.detail").value("Недостаточно прав для выполнения операции"));
 
-        MockHttpSession provider = signIn("provider@example.by", PASSWORD);
-        mvc.perform(get("/api/v1/provider/events").session(provider)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/moderation/events").session(provider)).andExpect(status().isForbidden());
+        Cookie provider = signIn("provider@example.by", PASSWORD);
+        mvc.perform(get("/api/v1/provider/events").cookie(provider)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/moderation/events").cookie(provider)).andExpect(status().isForbidden());
 
-        MockHttpSession moderator = signIn("moderator@example.by", PASSWORD);
-        mvc.perform(get("/api/v1/moderation/events").session(moderator)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/admin/users").session(moderator)).andExpect(status().isForbidden());
+        Cookie moderator = signIn("moderator@example.by", PASSWORD);
+        mvc.perform(get("/api/v1/moderation/events").cookie(moderator)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/admin/users").cookie(moderator)).andExpect(status().isForbidden());
 
-        MockHttpSession admin = signIn("admin@example.by", PASSWORD);
-        mvc.perform(get("/api/v1/admin/users").session(admin)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/moderation/events").session(admin)).andExpect(status().isOk());
+        Cookie admin = signIn("admin@example.by", PASSWORD);
+        mvc.perform(get("/api/v1/admin/users").cookie(admin)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/moderation/events").cookie(admin)).andExpect(status().isOk());
     }
 
     @Test
@@ -362,18 +373,22 @@ class AuthApiIntegrationTests {
         createUser("moderator@example.by", UserRole.MODERATOR);
         createUser("user@example.by", UserRole.USER);
 
-        assertThat(signIn("admin@example.by", PASSWORD).getMaxInactiveInterval()).isEqualTo(30 * 60);
-        assertThat(signIn("moderator@example.by", PASSWORD).getMaxInactiveInterval()).isEqualTo(30 * 60);
-        assertThat(signIn("user@example.by", PASSWORD).getMaxInactiveInterval()).isNotEqualTo(30 * 60);
+        signIn("admin@example.by", PASSWORD);
+        signIn("moderator@example.by", PASSWORD);
+        signIn("user@example.by", PASSWORD);
+
+        assertThat(maxInactiveInterval("admin@example.by")).isEqualTo(30 * 60);
+        assertThat(maxInactiveInterval("moderator@example.by")).isEqualTo(30 * 60);
+        assertThat(maxInactiveInterval("user@example.by")).isNotEqualTo(30 * 60);
     }
 
     @Test
     void adminManagesRolesAndBlocking() throws Exception {
         User admin = createUser("admin@example.by", UserRole.ADMIN);
         User target = createUser("member@example.by", UserRole.USER);
-        MockHttpSession session = signIn("admin@example.by", PASSWORD);
+        Cookie session = signIn("admin@example.by", PASSWORD);
 
-        mvc.perform(put("/api/v1/admin/users/{id}/role", target.getId()).session(session).with(csrf())
+        mvc.perform(put("/api/v1/admin/users/{id}/role", target.getId()).cookie(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("role", "MODERATOR"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("MODERATOR"));
@@ -381,22 +396,20 @@ class AuthApiIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("MODERATOR"));
 
-        mvc.perform(post("/api/v1/admin/users/{id}/block", target.getId()).session(session).with(csrf()))
+        mvc.perform(post("/api/v1/admin/users/{id}/block", target.getId()).cookie(session).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blocked").value(true));
         login("member@example.by", PASSWORD)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.reason").value("BLOCKED"));
-        // Восстановление доступа не обходит блокировку администратором
         forgot("member@example.by").andExpect(status().isAccepted());
         assertThat(mail.sent()).isEmpty();
 
-        mvc.perform(post("/api/v1/admin/users/{id}/unblock", target.getId()).session(session).with(csrf()))
+        mvc.perform(post("/api/v1/admin/users/{id}/unblock", target.getId()).cookie(session).with(csrf()))
                 .andExpect(status().isOk());
         login("member@example.by", PASSWORD).andExpect(status().isOk());
 
-        // Администратор не может лишить себя роли
-        mvc.perform(put("/api/v1/admin/users/{id}/role", admin.getId()).session(session).with(csrf())
+        mvc.perform(put("/api/v1/admin/users/{id}/role", admin.getId()).cookie(session).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("role", "USER"))))
                 .andExpect(status().isConflict());
     }
@@ -450,7 +463,7 @@ class AuthApiIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registration("john@example.by", PASSWORD, "USER")))
                 .andExpect(status().isCreated());
-        assertThat(mail.sent().getLast().getSubject()).isEqualTo("FindSport: confirm your e-mail");
+        assertThat(mail.sent().getLast().getSubject()).isEqualTo("Verify your email address — FindSport");
     }
 
     private ResultActions login(String email, String password) throws Exception {
@@ -459,9 +472,20 @@ class AuthApiIntegrationTests {
                 .content(body(Map.of("email", email, "password", password))));
     }
 
-    private MockHttpSession signIn(String email, String password) throws Exception {
+    private Cookie signIn(String email, String password) throws Exception {
         MvcResult result = login(email, password).andExpect(status().isOk()).andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+        return Arrays.stream(result.getResponse().getCookies())
+                .filter(c -> c.getName().equals("JSESSIONID") || c.getName().equals("SESSION"))
+                .reduce((previous, next) -> next)
+                .orElseThrow();
+    }
+
+    private int maxInactiveInterval(String principalEmail) {
+        Integer interval = jdbc.queryForObject(
+                "SELECT max_inactive_interval FROM spring_session WHERE principal_name = ? "
+                        + "ORDER BY creation_time DESC LIMIT 1",
+                Integer.class, principalEmail);
+        return interval == null ? -1 : interval;
     }
 
     private ResultActions forgot(String email) throws Exception {
