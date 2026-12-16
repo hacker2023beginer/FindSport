@@ -4,17 +4,16 @@ import by.findsport.domain.ModerationDecision;
 import java.time.Instant;
 
 /**
- * Запись журнала модерации (ТЗ п. 4.13.4): отправка и решение по ней. Участники указываются
- * идентификаторами учетных записей.
- *
- * @param decision {@code null} — отправка ждет решения
+ * Запись журнала модерации (ТЗ п. 4.13.4): отправка и решение с читаемым именем участника.
  */
 public record ModerationHistoryItemResponse(
         Long submissionId,
         Instant submittedAt,
         Long submittedById,
+        String submittedByName,
         ModerationDecision decision,
         String reason,
         Long moderatorId,
+        String moderatorName,
         Instant decidedAt) {
 }

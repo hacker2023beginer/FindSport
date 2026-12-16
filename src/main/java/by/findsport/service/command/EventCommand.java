@@ -5,6 +5,8 @@ import by.findsport.domain.BaseEntity;
 import by.findsport.domain.Event;
 import by.findsport.domain.EventType;
 import by.findsport.domain.LocalizedText;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
@@ -15,9 +17,8 @@ import java.util.stream.Collectors;
 
 /**
  * Данные карточки мероприятия, заполняемые поставщиком (ТЗ п. 4.2.6, 5.3).
- * Он же — формат JSON-снимка версии карточки в журнале модерации: снимок применяется к карточке
- * при одобрении правок (решение PM: до одобрения публично показывается прежняя версия).
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record EventCommand(
         Long providerId,
         EventType type,
@@ -31,6 +32,8 @@ public record EventCommand(
         OffsetDateTime endsAt,
         Long regionId,
         Address address,
+        BigDecimal latitude,
+        BigDecimal longitude,
         Integer ageMin,
         Integer ageMax,
         Integer participantLimit,
@@ -43,13 +46,13 @@ public record EventCommand(
             .comparing(OfferCommand::price)
             .thenComparing(offer -> offer.title().getRu());
 
-    /** Текущее состояние карточки в виде команды — для снимка одобряемой или опубликованной версии. */
     public static EventCommand of(Event event) {
         return new EventCommand(
                 event.getProvider().getId(), event.getType(), event.getTitle(), event.getDescription(),
                 event.getConditions(), event.getProgram(), event.getSkillLevel(),
                 event.getSports().stream().map(BaseEntity::getId).collect(Collectors.toSet()),
                 event.getStartsAt(), event.getEndsAt(), event.getRegion().getId(), event.getAddress(),
+                event.getLatitude(), event.getLongitude(),
                 event.getAgeMin(), event.getAgeMax(), event.getParticipantLimit(), event.getRegistrationDeadline(),
                 event.getContactPhone(), event.getContactEmail(),
                 event.getOffers().stream()
@@ -57,17 +60,18 @@ public record EventCommand(
                         .toList());
     }
 
-    /**
-     * Канонический вид для сравнения версий: порядок видов спорта и предложений и масштаб цен
-     * не должны давать ложных отличий в Diff-режиме.
-     */
     public EventCommand normalized() {
         List<OfferCommand> normalizedOffers = offers.stream()
                 .map(offer -> new OfferCommand(offer.id(), offer.title(), offer.price().setScale(2, RoundingMode.HALF_UP)))
                 .sorted(OFFER_ORDER)
                 .toList();
         return new EventCommand(providerId, type, title, description, conditions, program, skillLevel,
-                new TreeSet<>(sportIds), startsAt, endsAt, regionId, address, ageMin, ageMax, participantLimit,
-                registrationDeadline, contactPhone, contactEmail, normalizedOffers);
+                new TreeSet<>(sportIds), startsAt, endsAt, regionId, address,
+                scaleCoord(latitude), scaleCoord(longitude),
+                ageMin, ageMax, participantLimit, registrationDeadline, contactPhone, contactEmail, normalizedOffers);
+    }
+
+    private static BigDecimal scaleCoord(BigDecimal value) {
+        return value == null ? null : value.setScale(6, RoundingMode.HALF_UP);
     }
 }

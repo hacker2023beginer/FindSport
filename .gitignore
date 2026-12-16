@@ -21,9 +21,20 @@ hs_err_pid*
 replay_pid*
 
 ############################
-# Secrets & local config (ТЗ п. 4.13.8)
+# Frontend (Node / Vite / Playwright)
 ############################
-src/main/resources/application.yml
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+############################
+# Secrets & local overrides (ТЗ п. 4.13.8)
+############################
+src/main/resources/application-local.yml
 application-local.yml
 .env
 *.env
@@ -40,7 +51,7 @@ out/
 .idea_modules/
 
 ############################
-# Eclipse / VS Code / NetBeans
+# Eclipse / VS Code / NetBeans / Metals
 ############################
 .classpath
 .project
@@ -48,6 +59,7 @@ out/
 .factorypath
 bin/
 .vscode/
+.metals/
 nbproject/private/
 nbbuild/
 dist/
@@ -73,14 +85,9 @@ logs/
 *.tmp
 *.swp
 *~
-CLAUDE.md
-############################
-# Metals (Scala/Java LSP)
-############################
-.metals/
 /Answers
 
 ############################
-# Файлы, загруженные локально (findsport.uploads.storage-dir)
+# Local uploads directory (findsport.uploads.storage-dir)
 ############################
 data/

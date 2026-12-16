@@ -24,6 +24,8 @@ public interface ProviderModerationRepository extends JpaRepository<ProviderMode
     @EntityGraph(attributePaths = {"submittedBy", "moderator"})
     List<ProviderModeration> findByProviderIdOrderByIdDesc(Long providerId);
 
+    long countByDecisionIsNull();
+
     /** Последняя отправка по каждому профилю — состояние правок для кабинета автора. */
     @Query("""
             select m from ProviderModeration m

@@ -34,9 +34,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -45,9 +43,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -75,11 +73,10 @@ class SeedConfiguration {
 
 @Slf4j
 @Component
+@Order(2)
 @ConditionalOnProperty(prefix = "findsport.tools.seed", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SyntheticDataGenerator implements ApplicationRunner {
-
-    private static final ZoneId ZONE = ZoneId.of("Europe/Minsk");
 
     private static final String[][] SPORT_NAMES = {
             {"Бег", "Running"},
@@ -342,6 +339,9 @@ class SyntheticDataGenerator implements ApplicationRunner {
         draft.getSports().add(sport);
         draft.setStatus(CardStatus.DRAFT);
         events.save(draft);
+        EventOffer draftOffer = offers.save(new EventOffer(draft, new LocalizedText("Участие", "Participation"),
+                BigDecimal.valueOf(20)));
+        draft.getOffers().add(draftOffer);
 
         Event onModeration = new Event(provider, EventType.MASTER_CLASS);
         onModeration.setTitle(new LocalizedText("Открытая мастерская по " + SPORT_DATIVE.get(sport.getName().getRu())
@@ -359,6 +359,9 @@ class SyntheticDataGenerator implements ApplicationRunner {
         onModeration.getSports().add(sport);
         onModeration.setStatus(CardStatus.ON_MODERATION);
         events.save(onModeration);
+        EventOffer modOffer = offers.save(new EventOffer(onModeration, new LocalizedText("Участие", "Participation"),
+                BigDecimal.valueOf(25)));
+        onModeration.getOffers().add(modOffer);
         submitForModeration(onModeration, provider.getOwner());
     }
 
@@ -407,7 +410,7 @@ class SyntheticDataGenerator implements ApplicationRunner {
      * организатором и рассылка уведомлений.
      */
     private void createDemoActivity(User user, List<Provider> providerList) {
-        if (properties.bookings() == 0 || providerList.isEmpty()) {
+        if (properties.bookings() == 0 || providerList.isEmpty() || bookings.count() > 0) {
             return;
         }
         // Заявки демонстрационного пользователя относятся к мероприятиям первого поставщика:
@@ -439,18 +442,18 @@ class SyntheticDataGenerator implements ApplicationRunner {
                 notifications.save(new Notification(user, NotificationType.BOOKING_REJECTED,
                         "Заявка на «" + event.getTitle().getRu() + "» отклонена",
                         "Организатор отклонил заявку. Причина: мест больше нет",
-                        "/event.html?id=" + event.getId()));
+                        "/events/" + event.getId()));
             } else if (created % 3 == 1) {
                 booking.confirm();
                 notifications.save(new Notification(user, NotificationType.BOOKING_CONFIRMED,
                         "Заявка на «" + event.getTitle().getRu() + "» подтверждена",
                         "Организатор подтвердил вашу заявку. Ждем вас на мероприятии.",
-                        "/event.html?id=" + event.getId()));
+                        "/events/" + event.getId()));
             } else {
                 notifications.save(new Notification(user, NotificationType.BOOKING_SUBMITTED,
                         "Заявка на «" + event.getTitle().getRu() + "» принята",
                         "Заявка отправлена организатору. Ожидайте подтверждения.",
-                        "/event.html?id=" + event.getId()));
+                        "/events/" + event.getId()));
             }
             bookings.save(booking);
             if (created % 2 == 0) {
@@ -461,7 +464,7 @@ class SyntheticDataGenerator implements ApplicationRunner {
         notifications.save(new Notification(user, NotificationType.EVENT_CHANGED,
                 "Дата и время мероприятия изменились",
                 "Организатор перенес мероприятие. Посмотрите новые условия участия.",
-                "/account.html"));
+                "/account/notifications"));
         users.save(user);
     }
 

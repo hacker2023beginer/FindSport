@@ -111,8 +111,11 @@ public class ProviderEventController {
         return ApiMapper.providerEvent(events.archive(auth.getName(), id), Language.from(locale));
     }
 
-    /** Фото jpg 0.1–5 МБ (п. 4.11.6, 4.12.6, решение PM); проверяются расширение, тип, размер и содержимое. */
-    @Operation(summary = "Загрузить фото (jpg, 0.1–5 МБ)",
+    /**
+     * Фото JPG/PNG/WebP до 5 МБ (настраивается администратором); проверяются расширение,
+     * MIME, magic bytes и декодирование, EXIF очищается.
+     */
+    @Operation(summary = "Загрузить фото (JPG, PNG, WebP до 5 МБ)",
             description = "У опубликованной карточки фото станет публичным после одобрения изменений модератором")
     @PostMapping(path = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<MediaResponse> uploadImage(@PathVariable Long id,
@@ -121,8 +124,8 @@ public class ProviderEventController {
         return created(media.upload(auth.getName(), id, uploaded(FileKind.IMAGE, file)));
     }
 
-    /** Документы только docx до 20 МБ (п. 4.12.6, 4.14.2). */
-    @Operation(summary = "Загрузить документ (docx, до 20 МБ)",
+    /** Документы PDF/DOCX до 20 МБ без VBA-макросов (настраивается администратором). */
+    @Operation(summary = "Загрузить документ (PDF, DOCX до 20 МБ, без макросов)",
             description = "У опубликованной карточки документ станет публичным после одобрения изменений модератором")
     @PostMapping(path = "/{id}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<MediaResponse> uploadDocument(@PathVariable Long id,
@@ -131,8 +134,8 @@ public class ProviderEventController {
         return created(media.upload(auth.getName(), id, uploaded(FileKind.DOCUMENT, file)));
     }
 
-    /** Видеоссылка на Google Drive (п. 4.1.7). */
-    @Operation(summary = "Добавить видеоссылку на Google Drive")
+    /** Видеоссылка YouTube, Vimeo или Google Drive (п. 4.1.7). */
+    @Operation(summary = "Добавить видеоссылку (YouTube, Vimeo или Google Drive)")
     @PostMapping("/{id}/videos")
     public ResponseEntity<MediaResponse> addVideoLink(@PathVariable Long id, @Valid @RequestBody VideoLinkRequest request,
                                                       Authentication auth) {
@@ -159,11 +162,12 @@ public class ProviderEventController {
                 .body(ApiMapper.authorMedia(media));
     }
 
-    /** Тип содержимого задает сервер по виду файла — значение клиента уже сверено валидатором. */
     private static UploadedFile uploaded(FileKind kind, MultipartFile file) {
         var type = kind == FileKind.IMAGE ? by.findsport.domain.MediaType.IMAGE : by.findsport.domain.MediaType.DOCUMENT;
-        return new UploadedFile(type, file.getOriginalFilename(), kind.contentTypes().iterator().next(), file.getSize(),
-                file);
+        String contentType = file.getContentType() == null
+                ? (kind == FileKind.IMAGE ? "image/jpeg" : "application/pdf")
+                : file.getContentType().toLowerCase(Locale.ROOT);
+        return new UploadedFile(type, file.getOriginalFilename(), contentType, file.getSize(), file);
     }
 
     private static EventCommand toCommand(EventRequest request) {
@@ -180,6 +184,8 @@ public class ProviderEventController {
                 request.endsAt(),
                 request.regionId(),
                 request.address().toDomain(),
+                request.latitude(),
+                request.longitude(),
                 request.ageMin(),
                 request.ageMax(),
                 request.participantLimit(),

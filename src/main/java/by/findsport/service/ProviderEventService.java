@@ -45,6 +45,7 @@ public class ProviderEventService {
     private final CardSnapshotService snapshots;
     private final EventMediaService media;
     private final ModerationAudit audit;
+    private final EventChangeNotifier changeNotifier;
 
     /** Новая карточка сохраняется черновиком (Приложение 3, сценарий «Создание карточки»). */
     public ProviderEventView create(String userEmail, EventCommand command) {
@@ -127,6 +128,7 @@ public class ProviderEventService {
         }
         event.setStatus(CardStatus.ARCHIVED);
         audit.archived(OBJECT, eventId, user);
+        changeNotifier.notifyAboutArchive(event);
         return view(event);
     }
 

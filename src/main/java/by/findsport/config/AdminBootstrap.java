@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -14,6 +15,7 @@ import org.springframework.util.StringUtils;
  * (секреты только через окружение, ТЗ п. 4.13.8, 6.6). Остальные роли назначает администратор.
  */
 @Component
+@Order(1)
 @RequiredArgsConstructor
 public class AdminBootstrap implements ApplicationRunner {
 

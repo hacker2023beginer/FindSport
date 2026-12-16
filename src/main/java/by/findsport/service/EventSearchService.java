@@ -54,7 +54,7 @@ public class EventSearchService {
 
     public PublicEventCard getPublished(Long id) {
         Event event = events.findWithDetailsById(id)
-                .filter(e -> e.getStatus() == CardStatus.PUBLISHED)
+                .filter(e -> e.getStatus() == CardStatus.PUBLISHED && e.hasConfirmedProvider())
                 .orElseThrow(() -> new NotFoundException("Мероприятие не найдено"));
         long taken = bookings.countByEventIdAndStatusIn(id, SEAT_TAKING_STATUSES);
         Integer freeSeats = event.getParticipantLimit() == null

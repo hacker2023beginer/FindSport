@@ -1,142 +1,85 @@
-# Развертывание FindSport
+# Развертывание и эксплуатация FindSport
 
-Требования: ТЗ п. 4.12.7 (контейнеризация Docker, PostgreSQL, Java), п. 4.12.6 (настраиваемые
-пределы размеров файлов), п. 6.10 (развертывание документировано и по возможности автоматизировано),
-п. 4.13.8–4.13.9 (секреты в окружении, передача данных по TLS).
+Требования: ТЗ п. 4.12.7 (контейнеризация Docker, PostgreSQL 17, Java 21), п. 4.12.6 (настраиваемые лимиты файлов), п. 4.13.8–4.13.9 (секреты через переменные окружения, TLS), п. 6.10 (документированное и автоматизированное развертывание).
 
 ## 1. Состав поставки
 
-| Объект | Назначение |
+| Компонент | Описание |
 |---|---|
-| Исходный код и миграции | ветка `feature_task_prototype_week9`, каталог `src/main/resources/db/migration` (V1–V10) |
-| Сборка | `pom.xml`, Maven 3.9+, JDK 21; многостадийная сборка образа — `Dockerfile` |
-| Контейнеры | `docker-compose.yml`: PostgreSQL 17 и Mailpit; `docker-compose.prototype.yml` — стенд прототипа с приложением |
-| Скрипты обслуживания | `scripts/backup.sh`, `scripts/restore.sh`, `scripts/load-test.js`, `scripts/check_static_js.py`, `scripts/make_presentation.py` |
-| Скрипты запуска прототипа | `scripts/run_prototype.sh`, `scripts/run_prototype.ps1` |
-| Конфигурация | `src/main/resources/application-example.yml` — образец с перечнем параметров |
-| Документация | `documentation/`: руководства, спецификация API, отчеты по неделям, протоколы приемки |
+| Backend + миграции БД | Java 21, Spring Boot 3.5, `pom.xml`, Flyway `src/main/resources/db/migration` (V1–V12), Checkstyle `config/checkstyle/checkstyle.xml` |
+| Frontend SPA | React 19 + TypeScript + Vite + Tailwind CSS v4 (`frontend/`), собирается в `src/main/resources/static/` |
+| Контейнеризация | Многостадийный `Dockerfile` (`node:22-alpine` → `maven:3.9-eclipse-temurin-21` → `eclipse-temurin:21-jre` с `HEALTHCHECK`), `docker-compose.yml`, `docker-compose.prototype.yml` |
+| CI/CD | `.github/workflows/ci.yml` (фронтенд lint/test/build, бэкенд Checkstyle + Testcontainers + JaCoCo, сборка Docker-образа) |
+| Скрипты эксплуатации | `scripts/run_prototype.sh` / `.ps1`, `scripts/backup.sh` / `.ps1`, `scripts/restore.sh` / `.ps1`, `scripts/load-test.k6.js` |
+| Конфигурация | `src/main/resources/application.yml` (env-driven) и образец `src/main/resources/application-example.yml` |
 
-### Готовый прототип
+По умолчанию **генератор синтетических данных выключен (`SEED_ENABLED=false`)** — при первом запуске применяются миграции V1–V12 и создаются только системные справочники (7 регионов, выверенные населённые пункты РБ, 14 базовых видов спорта, настройки платформы).
+
+## 2. Запуск в Docker (одна команда)
 
 ```bash
-bash scripts/run_prototype.sh          # Linux / macOS
-powershell -ExecutionPolicy Bypass -File scripts\run_prototype.ps1   # Windows
+# Linux / macOS
+ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='ChangeMe-2026' bash scripts/run_prototype.sh
+
+# Windows PowerShell
+$env:ADMIN_EMAIL="admin@findsport.by"; $env:ADMIN_PASSWORD="ChangeMe-2026"
+powershell -ExecutionPolicy Bypass -File scripts\run_prototype.ps1
 ```
 
-Стенд поднимает PostgreSQL, Mailpit и приложение в контейнере и наполняет базу
-демонстрационными данными; адреса и учетные записи — в `README.md`.
-
-## 2. Развертывание в тестовой среде
+Или напрямую:
 
 ```bash
-# 1. Конфигурация
-cp src/main/resources/application-example.yml src/main/resources/application.yml
+docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build -d
+```
 
-# 2. Зависимости
+- Приложение: `http://localhost:8080`
+- Swagger UI: `http://localhost:8080/swagger-ui.html`
+- Health: `http://localhost:8080/actuator/health`
+- Mailpit (локальный просмотр писем): `http://localhost:8025`
+
+## 3. Локальный запуск без сборки Docker-образа
+
+```bash
 docker compose up -d
-
-# 3. Сборка и запуск
-mvn clean package
-ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='Admin-pass-2026' java -jar target/findsport-0.0.1-SNAPSHOT.jar
+cd frontend && npm ci && npm run build && cd ..
+ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='ChangeMe-2026' mvn spring-boot:run
 ```
 
-Приложение доступно на `http://localhost:8080`, Swagger — `http://localhost:8080/swagger-ui.html`,
-почтовый сервер (Mailpit) — `http://localhost:8025`.
+Для разработки интерфейса с мгновенной перезагрузкой используйте `cd frontend && npm run dev` (`http://localhost:5173`, запросы `/api` и `/actuator` проксируются на `http://localhost:8080`).
 
-## 3. Развертывание в промышленной среде
+## 4. Развертывание в промышленной среде
 
 ```bash
-export DB_HOST=db.internal.by DB_NAME=findsport DB_USER=findsport DB_PASSWORD='<секрет>'
+export DB_HOST=db.internal.by DB_PORT=5432 DB_NAME=findsport DB_USERNAME=findsport DB_PASSWORD='<секрет>'
 export MAIL_HOST=smtp.internal.by MAIL_PORT=587 MAIL_USERNAME='<логин>' MAIL_PASSWORD='<секрет>'
 export MAIL_SMTP_AUTH=true MAIL_STARTTLS=true MAIL_FROM='no-reply@findsport.by'
 export PUBLIC_BASE_URL=https://findsport.by
 export SESSION_COOKIE_SECURE=true
-export ADMIN_EMAIL='<первичный администратор>' ADMIN_PASSWORD='<пароль>'
+export MFA_ENCRYPTION_KEY='<случайная строка не менее 32 символов>'
+export ADMIN_EMAIL='admin@findsport.by' ADMIN_PASSWORD='<стойкий пароль>'
 export UPLOADS_DIR=/var/lib/findsport/uploads
-# Демонстрационные данные в промышленной среде не создаются.
 export SEED_ENABLED=false
 
-java -jar findsport-0.0.1-SNAPSHOT.jar \
-  --spring.datasource.url="jdbc:postgresql://${DB_HOST}:5432/${DB_NAME}" \
-  --spring.datasource.username="${DB_USER}" --spring.datasource.password="${DB_PASSWORD}" \
-  --spring.mail.host="${MAIL_HOST}" --spring.mail.port="${MAIL_PORT}"
+java -jar findsport-1.0.0.jar
 ```
 
-> **Важно:** в конфигурации-образце (`application-example.yml`) генератор демонстрационных данных
-> включён по умолчанию — так прототип готов к показу сразу после запуска. В промышленной
-> среде обязательно задайте `SEED_ENABLED=false`, иначе в базу попадут синтетические
-> мероприятия, поставщики и демонстрационные учетные записи.
+### Обязательные требования промышленной среды
 
-Требования к среде:
-
-| Требование | Значение |
+| Параметр | Значение |
 |---|---|
-| ОС и среда | Linux, JDK 21, контейнеризация Docker (п. 4.12.7) |
-| База данных | PostgreSQL 17, миграции Flyway применяются при старте |
-| Обратный прокси | HTTPS обязателен (п. 4.13.9); `SESSION_COOKIE_SECURE=true` |
-| Хранилище файлов | `UPLOADS_DIR` вне каталогов приложения, включается в резервное копирование (п. 4.13.7) |
-| Размеры файлов | Фото до 5 МБ, документы до 20 МБ, настраивается администратором (п. 4.12.6) |
-| Ресурсы | Не менее 1000 активных сессий (п. 4.12.4) |
-| Почта | SMTP с TLS; недоступность почты не влияет на основной сценарий (п. 4.2.16) |
+| TLS / HTTPS | Терминация TLS на обратном прокси (Nginx/Caddy/Traefik), `SESSION_COOKIE_SECURE=true`, заголовки `X-Forwarded-For` и `X-Forwarded-Proto` обрабатываются через `server.forward-headers-strategy: framework` |
+| Сессии | Хранятся в PostgreSQL (`SPRING_SESSION`), поддерживается горизонтальное масштабирование и мгновенный отзыв |
+| Хранилище файлов | Том `/var/lib/findsport/uploads` вне каталога приложения, включается в резервное копирование |
+| Секреты | Все пароли и `MFA_ENCRYPTION_KEY` задаются исключительно через переменные окружения / менеджер секретов |
+| Резервное копирование | Ежедневный запуск `scripts/backup.sh` (RPO ≤ 24 ч, RTO ≤ 8 ч, глубина 14 копий) |
 
-## 4. Первый запуск
-
-1. Убедиться, что схема создана: в логе `Started FindSportApplication`, применены миграции V1–V10.
-2. Учетная запись администратора создается автоматически по `ADMIN_EMAIL` и `ADMIN_PASSWORD`
-   (только при первом запуске).
-3. Проверить `GET /actuator/health` — ожидается статус `UP`.
-4. Проверить работоспособность: вход, поиск, подача заявки, модерация, выгрузка CSV.
-
-## 5. Обновление версии
-
-```bash
-git fetch origin
-git checkout feature_task_prototype_week9
-git pull
-mvn clean package
-# остановка приложения, перезапуск, проверка /actuator/health
-```
-
-Миграции применяются автоматически при старте; откат выполняется восстановлением базы
-из резервной копии (`scripts/restore.sh`).
-
-## 6. Резервное копирование
-
-Ежедневно по расписанию: `bash scripts/backup.sh` — копия базы данных и пользовательских файлов,
-глубина хранения 14 копий. Проверка и порядок восстановления — `documentation/Backup_Restore.md`.
-
-Целевые параметры: потеря данных не более 24 часов, восстановление работоспособности
-не более 8 часов (ТЗ п. 4.12.9).
-
-## 7. Проверка перед передачей в эксплуатацию
+## 5. Чек-лист проверки перед вводом в эксплуатацию
 
 | Проверка | Команда |
 |---|---|
-| Автоматические тесты (117, требуется Docker) | `mvn test` |
-| Синтаксис статических страниц | `python scripts/check_static_js.py` |
-| Нагрузочное тестирование | `node scripts/load-test.js --requests 2000 --concurrency 50` |
-| Резервная копия и восстановление | `bash scripts/backup.sh`, `bash scripts/restore.sh backups/<метка>` |
-| Состояние приложения | `GET /actuator/health` |
-
-## 8. Демонстрационные данные
-
-Генератор включается только явным признаком и не влияет на обычную работу:
-
-```bash
-mvn spring-boot:run -Dspring-boot.run.arguments="--findsport.tools.seed.enabled=true --findsport.tools.seed.events=2000 --findsport.tools.seed.reviews=12"
-```
-
-Набор повторяет пользовательские сценарии: опубликованные мероприятия (в том числе с закрытым приемом
-заявок и истекшим сроком регистрации), черновик и карточка на модерации, заявки во всех статусах,
-отзывы (опубликованные и ожидающие решения), избранное и уведомления.
-
-Демонстрационные учетные записи (пароль `Seed-123`): `user@findsport.by` — пользователь,
-`moderator@findsport.by` — модератор, `seed-provider-0@example.by` … `seed-provider-19@example.by` —
-поставщики, `admin@findsport.by` — администратор (создается по `ADMIN_EMAIL`/`ADMIN_PASSWORD`).
-
-Повторный запуск генератора не дублирует данные: мероприятия и отзывы создаются, только если их
-еще нет. Для полностью чистого демо-стенда удалите том базы данных:
-
-```bash
-docker compose down -v && docker compose up -d
-```
+| Автотесты бэкенда + JaCoCo + Checkstyle | `mvn -B test jacoco:report checkstyle:check` |
+| Тесты, линтинг и сборка фронтенда | `cd frontend && npm run lint && npm test && npm run build` |
+| Сборка Docker-образа | `docker build -t findsport:1.0.0 .` |
+| Нагрузочный профиль (k6) | `k6 run -e BASE_URL=http://localhost:8080 scripts/load-test.k6.js` |
+| Проверка бэкапа и восстановления | `bash scripts/backup.sh` → `bash scripts/restore.sh backups/<метка>` |
+| Состояние и метрики | `GET /actuator/health` (`UP`), `GET /actuator/prometheus` (с правами `ADMIN`) |

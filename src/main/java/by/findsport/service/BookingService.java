@@ -18,29 +18,29 @@ import by.findsport.service.exception.FieldRejectedException;
 import by.findsport.service.exception.ForbiddenException;
 import by.findsport.service.exception.InvalidReferenceException;
 import by.findsport.service.exception.NotFoundException;
+import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Заявки на мероприятия: подача, отмена пользователем и обработка организатором
- * (ТЗ п. 4.2.5, 4.2.9–4.2.10, 4.9.6–4.9.7).
- * <p>
- * Подача заявки выполняется под блокировкой строки мероприятия: одновременные заявки на последнее
- * место обрабатываются последовательно, поэтому лимит участников не превышается (п. 4.9.7, 4.1.10).
+ * Заявки на мероприятия: подача под пессимистической блокировкой, отмена пользователем
+ * и обработка организатором (ТЗ п. 4.2.5, 4.2.9–4.2.11, 4.9.6–4.9.7).
  */
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class BookingService {
 
-    /** Заявка занимает место, пока она не отклонена и не отменена. */
     private static final List<BookingStatus> ACTIVE_STATUSES = List.of(BookingStatus.SUBMITTED,
             BookingStatus.CONFIRMED);
 
@@ -51,137 +51,189 @@ public class BookingService {
     private final NotificationService notifications;
     private final Clock clock;
 
-    /**
-     * Подача заявки (п. 4.2.9). Заявка фиксирует дату, выбранное предложение, контактные данные
-     * и статус обработки. При достижении лимита или срока регистрации заявка не принимается
-     * с понятным сообщением (п. 4.9.7).
-     */
     public Booking submit(String userEmail, Long eventId, BookingCommand command) {
         User user = accounts.requireByEmail(userEmail);
         Event event = events.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new NotFoundException("Мероприятие не найдено"));
-        if (event.getStatus() != CardStatus.PUBLISHED) {
+        if (event.getStatus() != CardStatus.PUBLISHED || !event.hasConfirmedProvider()) {
             throw new NotFoundException("Мероприятие не найдено");
         }
         EventOffer offer = offers.findById(command.offerId())
                 .filter(found -> found.getEvent().getId().equals(eventId))
                 .orElseThrow(() -> new InvalidReferenceException("offerId", "Предложение не найдено"));
-        if (command.contactPhone() == null && command.contactEmail() == null) {
+        String phone = normalizeBlank(command.contactPhone());
+        String email = normalizeBlank(command.contactEmail());
+        if (phone == null && email == null) {
             throw new FieldRejectedException("contactPhone", "Укажите телефон или электронную почту для связи");
         }
+        OffsetDateTime now = OffsetDateTime.now(clock);
         long taken = bookings.countByEventIdAndStatusIn(eventId, SEAT_TAKING_STATUSES);
-        if (!event.isRegistrationOpenAt(OffsetDateTime.now(clock), taken)) {
-            throw new ConflictException(registrationClosedMessage(event, taken));
+        if (!event.isRegistrationOpenAt(now, taken)) {
+            throw new ConflictException(registrationClosedMessage(event, taken, now));
         }
         if (bookings.existsByEventIdAndUserIdAndStatusIn(eventId, user.getId(), ACTIVE_STATUSES)) {
             throw new ConflictException("Заявка на это мероприятие уже подана");
         }
-        Booking booking = new Booking(event, user, offer, command.contactName());
-        booking.setContactPhone(command.contactPhone());
-        booking.setContactEmail(command.contactEmail());
+        Booking booking = new Booking(event, user, offer, command.contactName().trim());
+        booking.setContactPhone(phone);
+        booking.setContactEmail(email);
         bookings.save(booking);
-        notifications.notify(user, NotificationType.BOOKING_SUBMITTED,
-                "Заявка на «" + event.getTitle().getRu() + "» принята",
-                "Заявка отправлена организатору. Ожидайте подтверждения — решение придет в уведомления "
-                        + "и на электронную почту.",
-                "/event.html?id=" + eventId);
+
+        String userEventTitle = event.getTitle().get(user.getPreferredLanguage());
+        notifications.notifyLocalized(user, NotificationType.BOOKING_SUBMITTED,
+                "notification.booking.submitted.title", new Object[]{userEventTitle},
+                "notification.booking.submitted.body", null,
+                "/events/" + eventId);
+
+        User providerOwner = event.getProvider().getOwner();
+        if (providerOwner != null && !providerOwner.getId().equals(user.getId())) {
+            String providerEventTitle = event.getTitle().get(providerOwner.getPreferredLanguage());
+            notifications.notifyLocalized(providerOwner, NotificationType.BOOKING_SUBMITTED,
+                    "notification.booking.provider_new.title", new Object[]{providerEventTitle},
+                    "notification.booking.provider_new.body", new Object[]{providerEventTitle, booking.getContactName()},
+                    "/provider/bookings");
+        }
         return booking;
     }
 
-    /** Отмена заявки пользователем (п. 4.2.5): занятое место освобождается (п. 4.9.7). */
     public Booking cancel(String userEmail, Long bookingId) {
         User user = accounts.requireByEmail(userEmail);
         Booking booking = bookings.findByIdAndUserId(bookingId, user.getId())
                 .orElseThrow(() -> new NotFoundException("Заявка не найдена"));
         if (!booking.isCancelable()) {
-            throw new ConflictException("Заявку в статусе " + booking.getStatus() + " отменить нельзя");
+            throw new ConflictException("Эту заявку уже нельзя отменить");
         }
         booking.cancelByUser();
-        notifications.notify(user, NotificationType.BOOKING_CANCELLED,
-                "Заявка на «" + booking.getEvent().getTitle().getRu() + "» отменена",
-                "Вы отменили заявку на участие. При желании можно подать ее снова, пока регистрация открыта.",
-                "/event.html?id=" + booking.getEvent().getId());
+        Event event = booking.getEvent();
+        String userTitle = event.getTitle().get(user.getPreferredLanguage());
+        notifications.notifyLocalized(user, NotificationType.BOOKING_CANCELLED,
+                "notification.booking.cancelled.title", new Object[]{userTitle},
+                "notification.booking.cancelled.body", null,
+                "/events/" + event.getId());
+
+        User providerOwner = event.getProvider().getOwner();
+        if (providerOwner != null && !providerOwner.getId().equals(user.getId())) {
+            String ownerTitle = event.getTitle().get(providerOwner.getPreferredLanguage());
+            notifications.notifyLocalized(providerOwner, NotificationType.BOOKING_CANCELLED,
+                    "notification.booking.provider_cancelled.title", new Object[]{ownerTitle},
+                    "notification.booking.provider_cancelled.body", new Object[]{ownerTitle, booking.getContactName()},
+                    "/provider/bookings");
+        }
         return booking;
     }
 
-    /** История заявок пользователя (п. 4.2.5, 4.6.6). */
     @Transactional(readOnly = true)
     public Page<Booking> listOwn(String userEmail, int page, int size) {
         User user = accounts.requireByEmail(userEmail);
-        return bookings.findByUserIdOrderByCreatedAtDesc(user.getId(),
+        return bookings.findByUserId(user.getId(),
                 PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
     }
 
-    /** Заявки организатора: по своему мероприятию или по всем своим мероприятиям (п. 4.2.10, 4.6.7). */
     @Transactional(readOnly = true)
     public Page<Booking> listForProvider(String userEmail, Long eventId, int page, int size) {
         User user = accounts.requireByEmail(userEmail);
         PageRequest pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         if (eventId != null) {
-            Event event = events.findById(eventId)
+            Event event = events.findWithDetailsById(eventId)
                     .orElseThrow(() -> new NotFoundException("Мероприятие не найдено"));
             if (!event.getProvider().isManageableBy(user)) {
                 throw new ForbiddenException("Нет прав обрабатывать заявки по этому мероприятию");
             }
-            return bookings.findByEventIdOrderByCreatedAtDesc(eventId, pageable);
+            return bookings.findByEventId(eventId, pageable);
         }
         if (user.canManageAnyCard()) {
-            return bookings.findAllByOrderByCreatedAtDesc(pageable);
+            return bookings.findAllBy(pageable);
         }
-        return bookings.findByEventProviderOwnerIdOrderByCreatedAtDesc(user.getId(), pageable);
+        return bookings.findByEventProviderOwnerId(user.getId(), pageable);
     }
 
-    /** Подтверждение заявки организатором (п. 4.2.10): пользователь получает уведомление (п. 4.2.11). */
+    @Transactional(readOnly = true)
+    public Page<Booking> listForAdmin(BookingStatus status, Instant from, Instant to, Long providerId,
+                                      int page, int size) {
+        PageRequest pageable = PageRequest.of(page, size,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        Specification<Booking> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), to));
+            }
+            if (providerId != null) {
+                predicates.add(cb.equal(root.get("event").get("provider").get("id"), providerId));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        return bookings.findAll(spec, pageable);
+    }
+
     public Booking confirm(String userEmail, Long bookingId) {
         Booking booking = requireManageable(userEmail, bookingId);
+        if (booking.getStatus() != BookingStatus.SUBMITTED) {
+            throw new ConflictException("Заявка уже обработана");
+        }
         booking.confirm();
-        notifications.notify(booking.getUser(), NotificationType.BOOKING_CONFIRMED,
-                "Заявка на «" + booking.getEvent().getTitle().getRu() + "» подтверждена",
-                "Организатор подтвердил вашу заявку. Ждем вас на мероприятии.",
-                "/event.html?id=" + booking.getEvent().getId());
+        User participant = booking.getUser();
+        String title = booking.getEvent().getTitle().get(participant.getPreferredLanguage());
+        notifications.notifyLocalized(participant, NotificationType.BOOKING_CONFIRMED,
+                "notification.booking.confirmed.title", new Object[]{title},
+                "notification.booking.confirmed.body", null,
+                "/events/" + booking.getEvent().getId());
         return booking;
     }
 
-    /** Отклонение заявки организатором с обязательной причиной (п. 4.14.3): место освобождается. */
     public Booking reject(String userEmail, Long bookingId, String reason) {
         if (reason == null || reason.isBlank()) {
             throw new FieldRejectedException("reason", "Укажите причину отклонения");
         }
         Booking booking = requireManageable(userEmail, bookingId);
-        booking.reject(reason.trim());
-        notifications.notify(booking.getUser(), NotificationType.BOOKING_REJECTED,
-                "Заявка на «" + booking.getEvent().getTitle().getRu() + "» отклонена",
-                "Организатор отклонил заявку. Причина: " + reason.trim(),
-                "/event.html?id=" + booking.getEvent().getId());
+        if (!booking.isCancelable()) {
+            throw new ConflictException("Заявка уже обработана");
+        }
+        String trimmed = reason.trim();
+        booking.reject(trimmed);
+        User participant = booking.getUser();
+        String title = booking.getEvent().getTitle().get(participant.getPreferredLanguage());
+        notifications.notifyLocalized(participant, NotificationType.BOOKING_REJECTED,
+                "notification.booking.rejected.title", new Object[]{title},
+                "notification.booking.rejected.body", new Object[]{title, trimmed},
+                "/events/" + booking.getEvent().getId());
         return booking;
     }
 
-    /** Заявка, чьи статусы вправе менять организатор мероприятия, модератор или администратор. */
     private Booking requireManageable(String userEmail, Long bookingId) {
         User user = accounts.requireByEmail(userEmail);
-        Booking booking = bookings.findById(bookingId)
+        Booking booking = bookings.findWithDetailsById(bookingId)
                 .orElseThrow(() -> new NotFoundException("Заявка не найдена"));
         if (!booking.getEvent().getProvider().isManageableBy(user)) {
             throw new ForbiddenException("Нет прав обрабатывать заявки по этому мероприятию");
         }
-        if (!booking.isCancelable()) {
-            throw new ConflictException("Заявка уже обработана");
-        }
         return booking;
     }
 
-    /** Понятное объяснение, почему заявка не принимается (п. 4.9.7). */
-    private static String registrationClosedMessage(Event event, long taken) {
+    private static String registrationClosedMessage(Event event, long taken, OffsetDateTime now) {
+        if (event.isFinishedAt(now)) {
+            return "Мероприятие уже завершилось";
+        }
+        if (event.getRegistrationDeadline() != null && !now.isBefore(event.getRegistrationDeadline())) {
+            return "Срок окончания регистрации истек";
+        }
         if (event.getParticipantLimit() != null && taken >= event.getParticipantLimit()) {
             return "Свободных мест не осталось: лимит участников — " + event.getParticipantLimit();
         }
-        if (event.getRegistrationDeadline() != null) {
-            return "Срок окончания регистрации истек";
-        }
-        if (event.isFinishedAt(OffsetDateTime.now())) {
-            return "Мероприятие уже завершилось";
-        }
         return "Регистрация на мероприятие закрыта";
+    }
+
+    private static String normalizeBlank(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

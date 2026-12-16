@@ -3,11 +3,11 @@ package by.findsport.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
 
 /**
- * Коды многофакторной аутентификации (TOTP, RFC 6238) для административных учетных записей
- * (ТЗ п. 4.13.3).
+ * Коды многофакторной аутентификации (TOTP, RFC 6238), QR-код и защита от replay (ТЗ п. 4.13.3).
  */
 class TotpServiceTests {
 
@@ -22,11 +22,15 @@ class TotpServiceTests {
     }
 
     @Test
-    void codeIsVerifiedForCurrentStep() {
+    void codeIsVerifiedForCurrentStepAndReplayIsRejected() {
         String secret = totp.generateSecret();
         Instant now = Instant.now();
+        String code = totp.code(secret, now);
 
-        assertThat(totp.verify(secret, totp.code(secret, now), now)).isTrue();
+        OptionalLong accepted = totp.findMatchingStep(secret, code, now, null);
+        assertThat(accepted).isPresent();
+        // Повторное использование того же шага запрещено (replay protection)
+        assertThat(totp.findMatchingStep(secret, code, now, accepted.getAsLong())).isEmpty();
     }
 
     @Test
@@ -58,13 +62,15 @@ class TotpServiceTests {
     }
 
     @Test
-    void provisioningUriContainsSecretAndIssuer() {
+    void provisioningUriAndQrDataUriAreGenerated() {
         String secret = totp.generateSecret();
 
         String uri = totp.provisioningUri(secret, "admin@findsport.by", "FindSport");
+        String qr = totp.qrDataUri(secret, "admin@findsport.by", "FindSport");
 
         assertThat(uri).startsWith("otpauth://totp/");
         assertThat(uri).contains(secret);
         assertThat(uri).contains("FindSport");
+        assertThat(qr).startsWith("data:image/png;base64,");
     }
 }

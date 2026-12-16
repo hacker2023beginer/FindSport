@@ -39,7 +39,9 @@ public final class EventSpecifications {
     }
 
     public static Specification<Event> published() {
-        return (root, query, cb) -> cb.equal(root.get("status"), CardStatus.PUBLISHED);
+        return (root, query, cb) -> cb.and(
+                cb.equal(root.get("status"), CardStatus.PUBLISHED),
+                cb.equal(root.get("provider").get("status"), CardStatus.PUBLISHED));
     }
 
     /**

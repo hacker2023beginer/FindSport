@@ -14,55 +14,57 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.util.unit.DataSize;
 
 /**
- * Модульные проверки загружаемых файлов (ТЗ п. 4.13.7, 4.11.6, 4.12.6): расширение, тип, размер
- * и содержимое — подмена расширения или сигнатуры не проходит.
+ * Модульные проверки загружаемых файлов (ТЗ п. 4.11.6, 4.12.6, 4.13.7):
+ * JPG/PNG/WebP до 5 МБ, PDF/DOCX до 20 МБ (без макросов).
  */
 class AllowedFileValidatorTests {
 
     private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-    private final FileUploadProperties limits = new FileUploadProperties(DataSize.ofKilobytes(100),
-            DataSize.ofMegabytes(5), DataSize.ofMegabytes(20), Path.of("unused"));
+    private final FileUploadProperties limits = new FileUploadProperties(DataSize.ofBytes(1),
+            DataSize.ofMegabytes(5), DataSize.ofMegabytes(20), 10, 5, 5, Path.of("unused"));
     private final ConstraintValidatorContext context = mock(ConstraintValidatorContext.class, RETURNS_DEEP_STUBS);
 
     @Test
-    void acceptsRealJpegWithinLimits() {
-        assertThat(image("photo.jpeg", "image/jpeg", TestFiles.jpeg(120 * 1024))).isTrue();
+    void acceptsRealJpegAndPngWithinLimits() {
+        assertThat(image("photo.jpeg", "image/jpeg", TestFiles.jpeg(10 * 1024))).isTrue();
+        assertThat(image("logo.png", "image/png", TestFiles.png())).isTrue();
     }
 
     @Test
-    void rejectsImageOutsideSizeLimits() {
-        assertThat(image("photo.jpg", "image/jpeg", TestFiles.jpeg(1))).isFalse();
-        assertThat(validator(FileKind.IMAGE, new FileUploadProperties(DataSize.ofKilobytes(100),
-                DataSize.ofKilobytes(110), DataSize.ofMegabytes(20), Path.of("unused")))
-                .isValid(new MockMultipartFile("file", "photo.jpg", "image/jpeg", TestFiles.jpeg(150 * 1024)), context))
+    void rejectsImageAboveSizeLimitOrEmpty() {
+        assertThat(image("empty.jpg", "image/jpeg", new byte[0])).isFalse();
+        assertThat(validator(FileKind.IMAGE, new FileUploadProperties(DataSize.ofBytes(1),
+                DataSize.ofKilobytes(2), DataSize.ofMegabytes(20), 10, 5, 5, Path.of("unused")))
+                .isValid(new MockMultipartFile("file", "photo.jpg", "image/jpeg", TestFiles.jpeg(10 * 1024)), context))
                 .isFalse();
     }
 
     @Test
     void rejectsSpoofedImages() {
-        byte[] jpeg = TestFiles.jpeg(120 * 1024);
+        byte[] jpeg = TestFiles.jpeg(10 * 1024);
         assertThat(image("photo.png", "image/jpeg", jpeg)).isFalse();
         assertThat(image("photo.jpg", "image/png", jpeg)).isFalse();
-        // Сигнатура JPEG, за которой нет изображения
-        byte[] fake = new byte[150 * 1024];
+        assertThat(image("photo.gif", "image/gif", jpeg)).isFalse();
+        byte[] fake = new byte[10 * 1024];
         Arrays.fill(fake, (byte) 7);
         fake[0] = (byte) 0xFF;
         fake[1] = (byte) 0xD8;
         fake[2] = (byte) 0xFF;
         assertThat(image("photo.jpg", "image/jpeg", fake)).isFalse();
-        // Документ, переименованный в jpg
-        byte[] docx = Arrays.copyOf(TestFiles.docx(), 150 * 1024);
-        assertThat(image("photo.jpg", "image/jpeg", docx)).isFalse();
+        assertThat(image("photo.jpg", "image/jpeg", TestFiles.docx())).isFalse();
     }
 
     @Test
-    void acceptsOnlyWordDocuments() {
+    void acceptsPdfAndCleanDocxAndRejectsMacrosOrSpoofedDocuments() {
         FileKindCheck documents = (name, type, bytes) -> validator(FileKind.DOCUMENT, limits)
                 .isValid(new MockMultipartFile("file", name, type, bytes), context);
 
         assertThat(documents.isValid("rules.docx", DOCX, TestFiles.docx())).isTrue();
+        assertThat(documents.isValid("rules.pdf", "application/pdf", TestFiles.pdf())).isTrue();
+        assertThat(documents.isValid("evil.docx", DOCX, TestFiles.docxWithMacro())).isFalse();
         assertThat(documents.isValid("rules.doc", "application/msword", TestFiles.docx())).isFalse();
+        assertThat(documents.isValid("rules.pdf", "application/pdf", TestFiles.docx())).isFalse();
         assertThat(documents.isValid("rules.docx", DOCX, new byte[] {0x50, 0x4B, 0x03, 0x04, 1, 2, 3})).isFalse();
         assertThat(documents.isValid("rules.docx", DOCX, TestFiles.jpeg(1))).isFalse();
         assertThat(documents.isValid("rules.docx", DOCX, new byte[0])).isFalse();

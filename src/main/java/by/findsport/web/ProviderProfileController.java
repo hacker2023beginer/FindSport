@@ -90,6 +90,8 @@ public class ProviderProfileController {
                 request.sportIds(),
                 request.regionId(),
                 request.address() == null ? null : request.address().toDomain(),
+                request.latitude(),
+                request.longitude(),
                 LocalizedTextInput.toDomainOrNull(request.serviceArea()),
                 request.workingHours().toDomain(),
                 Inputs.text(request.contactPhone()),

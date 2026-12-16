@@ -6,6 +6,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -31,8 +32,21 @@ public class Region extends BaseEntity {
     })
     private LocalizedText name;
 
+    @Column(nullable = false, precision = 9, scale = 6)
+    private BigDecimal latitude = new BigDecimal("53.900600");
+
+    @Column(nullable = false, precision = 9, scale = 6)
+    private BigDecimal longitude = new BigDecimal("27.559000");
+
     public Region(String code, LocalizedText name) {
         this.code = code;
         this.name = name;
+    }
+
+    public Region(String code, LocalizedText name, BigDecimal latitude, BigDecimal longitude) {
+        this.code = code;
+        this.name = name;
+        this.latitude = latitude;
+        this.longitude = longitude;
     }
 }

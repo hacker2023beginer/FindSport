@@ -5,6 +5,7 @@ import by.findsport.domain.EventMedia;
 import by.findsport.domain.MediaChange;
 import by.findsport.domain.MediaType;
 import by.findsport.service.command.EventCommand;
+import by.findsport.web.validation.FileKind;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -16,16 +17,17 @@ import org.springframework.stereotype.Component;
 
 /**
  * Автоматические проверки отправки карточки по объектному составу модерации (ТЗ п. 4.14.2):
- * обязательные поля текстового блока, дата проведения, технические параметры файлов и видеоссылок.
- * Файлы сверяются с действующими пределами конфигурации — администратор мог изменить их после загрузки.
+ * обязательные поля, дата проведения, форматы и размеры файлов (JPG/PNG/WebP, PDF/DOCX), видеоссылки.
  */
 @Component
 @RequiredArgsConstructor
 class ModerationChecks {
 
-    static final Pattern GOOGLE_DRIVE_LINK = Pattern.compile("^https://drive\\.google\\.com/\\S+$");
+    static final Pattern VIDEO_LINK = Pattern.compile(
+            "^https://(www\\.)?(youtube\\.com|youtu\\.be|vimeo\\.com|drive\\.google\\.com)/[^\\s\"'<>]+$");
 
     private final FileUploadProperties limits;
+    private final PlatformSettingsService settings;
     private final Clock clock;
 
     List<ModerationCheck> check(EventCommand version, List<EventMedia> media) {
@@ -38,7 +40,6 @@ class ModerationChecks {
         return checks;
     }
 
-    /** Название, дата/время проведения, локация, возрастной ценз (п. 4.14.2, «Текстовый блок»). */
     private static ModerationCheck requiredFields(EventCommand version) {
         List<String> missing = new ArrayList<>();
         if (version.title() == null || isBlank(version.title().getRu())) {
@@ -64,7 +65,6 @@ class ModerationChecks {
                 future ? "Мероприятие еще не началось" : "Дата начала уже прошла");
     }
 
-    /** Изображения jpg 0.1–5 МБ, документы только docx до 20 МБ (п. 4.11.6, 4.12.6, 4.14.2). */
     private ModerationCheck files(List<EventMedia> media) {
         List<String> invalid = media.stream()
                 .filter(EventMedia::isFile)
@@ -79,23 +79,29 @@ class ModerationChecks {
                 : "Файлов: %d — формат и размер соответствуют требованиям".formatted(count));
     }
 
-    /** Видео — только прямые ссылки на Google Drive (п. 4.1.7, 4.14.2). */
     private static ModerationCheck videoLinks(List<EventMedia> media) {
         List<EventMedia> videos = media.stream().filter(m -> m.getType() == MediaType.VIDEO_LINK).toList();
-        boolean valid = videos.stream().allMatch(m -> GOOGLE_DRIVE_LINK.matcher(m.getVideoUrl()).matches());
+        boolean valid = videos.stream().allMatch(m -> VIDEO_LINK.matcher(m.getVideoUrl()).matches());
         return new ModerationCheck("VIDEO_LINKS", valid, videos.isEmpty() ? "Видеоссылок нет"
-                : valid ? "Видеоссылки ведут на Google Drive; воспроизведение проверяет модератор"
-                : "Есть ссылки не на Google Drive");
+                : valid ? "Видеоссылки соответствуют поддерживаемым площадкам (YouTube, Vimeo, Google Drive)"
+                : "Обнаружены неподдерживаемые видеоссылки");
     }
 
     private boolean fileWithinLimits(EventMedia media) {
         long size = media.getSizeBytes();
         String name = media.getOriginalFilename() == null ? "" : media.getOriginalFilename().toLowerCase(Locale.ROOT);
+        String contentType = media.getContentType() == null ? "" : media.getContentType().toLowerCase(Locale.ROOT);
         if (media.getType() == MediaType.IMAGE) {
-            return size >= limits.imageMinSize().toBytes() && size <= limits.imageMaxSize().toBytes()
-                    && "image/jpeg".equals(media.getContentType());
+            long maxImg = settings != null
+                    ? settings.imageMaxBytes(limits.imageMaxSize().toBytes())
+                    : limits.imageMaxSize().toBytes();
+            return size >= limits.imageMinSize().toBytes() && size <= maxImg
+                    && FileKind.IMAGE.contentTypes().contains(contentType);
         }
-        return size <= limits.documentMaxSize().toBytes() && name.endsWith(".docx");
+        long maxDoc = settings != null
+                ? settings.documentMaxBytes(limits.documentMaxSize().toBytes())
+                : limits.documentMaxSize().toBytes();
+        return size <= maxDoc && FileKind.DOCUMENT.extensions().stream().anyMatch(name::endsWith);
     }
 
     private static boolean isBlank(String value) {

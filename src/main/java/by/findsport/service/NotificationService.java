@@ -1,5 +1,6 @@
 package by.findsport.service;
 
+import by.findsport.domain.Language;
 import by.findsport.domain.Notification;
 import by.findsport.domain.NotificationType;
 import by.findsport.domain.User;
@@ -8,7 +9,10 @@ import by.findsport.service.exception.NotFoundException;
 import by.findsport.service.mail.NotificationMailService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.MessageSource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -18,10 +22,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Уведомления пользователя внутри Платформы и письма о них (ТЗ п. 4.2.11, 4.6.6).
- * Письмо отправляется только после успешного сохранения заявки и только если пользователь
- * разрешил уведомления по электронной почте (п. 4.2.5); недоступность почты не влияет
- * на основной сценарий (п. 4.2.16).
+ * Уведомления пользователя внутри Платформы (включая SSE в реальном времени) и по электронной почте
+ * на языке пользователя (ТЗ п. 4.2.11, 4.6.6, 4.2.16).
  */
 @Service
 @RequiredArgsConstructor
@@ -30,20 +32,52 @@ public class NotificationService {
 
     private final NotificationRepository notifications;
     private final NotificationMailService mail;
+    private final NotificationSseRegistry sse;
+    private final MessageSource messages;
     private final Clock clock;
 
-    /** Уведомление в Платформе и, при разрешении пользователя, письмо (п. 4.2.11). */
+    /** Уведомление по ключам локализации на языке получателя. */
+    public void notifyLocalized(User user, NotificationType type, String titleKey, Object[] titleArgs,
+                                String bodyKey, Object[] bodyArgs, String link) {
+        Locale locale = user.getPreferredLanguage() == Language.EN ? Locale.ENGLISH : Locale.of("ru");
+        String title = messages.getMessage(titleKey, titleArgs, locale);
+        String body = messages.getMessage(bodyKey, bodyArgs, locale);
+        notify(user, type, title, body, link);
+    }
+
+    /** Уведомление в Платформе, SSE-пуш и (если разрешено) асинхронное письмо после коммита. */
     public void notify(User user, NotificationType type, String title, String body, String link) {
-        notifications.save(new Notification(user, type, title, body, link));
-        if (user.isEmailNotifications()) {
-            sendAfterCommit(user, title, body == null ? title : body);
+        Notification saved = notifications.save(new Notification(user, type, title, body, link));
+        Long userId = user.getId();
+        boolean sendMail = user.isEmailNotifications() && !user.isDeleted();
+        String mailBody = body == null ? title : body;
+        Runnable afterCommit = () -> {
+            sse.push(userId, Map.of(
+                    "id", saved.getId() == null ? 0L : saved.getId(),
+                    "type", type.name(),
+                    "title", title,
+                    "body", mailBody,
+                    "link", link == null ? "" : link));
+            if (sendMail) {
+                mail.sendAsync(user, title, mailBody, link);
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            afterCommit.run();
+            return;
         }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                afterCommit.run();
+            }
+        });
     }
 
     @Transactional(readOnly = true)
     public Page<Notification> list(Long userId, int page, int size) {
         return notifications.findByUserIdOrderByCreatedAtDesc(userId,
-                PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
+                PageRequest.of(page, size, Sort.by(Sort.Order.desc("id"))));
     }
 
     @Transactional(readOnly = true)
@@ -51,29 +85,13 @@ public class NotificationService {
         return notifications.countByUserIdAndReadAtIsNull(userId);
     }
 
-    /** Отметка прочтения: чужое уведомление прочитать нельзя. */
     public void markRead(Long userId, Long notificationId) {
         Notification notification = notifications.findByIdAndUserId(notificationId, userId)
                 .orElseThrow(() -> new NotFoundException("Уведомление не найдено"));
         notification.markRead(Instant.now(clock));
     }
 
-    /** Отметка всех уведомлений прочитанными: одним запросом, без ограничения по количеству. */
     public void markAllRead(Long userId) {
         notifications.markAllRead(userId, Instant.now(clock));
-    }
-
-    /** Письмо уходит только после фиксации изменения в БД: откат транзакции письма не отменяет. */
-    private void sendAfterCommit(User user, String title, String body) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            mail.send(user, title, body);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                mail.send(user, title, body);
-            }
-        });
     }
 }

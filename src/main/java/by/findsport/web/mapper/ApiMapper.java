@@ -9,6 +9,7 @@ import by.findsport.domain.EventModeration;
 import by.findsport.domain.EventOffer;
 import by.findsport.domain.EventReview;
 import by.findsport.domain.Language;
+import by.findsport.domain.Locality;
 import by.findsport.domain.LocalizedText;
 import by.findsport.domain.MediaChange;
 import by.findsport.domain.Notification;
@@ -24,6 +25,7 @@ import by.findsport.service.ProviderModerationReview;
 import by.findsport.service.ProviderProfileView;
 import by.findsport.service.PublicEventCard;
 import by.findsport.web.dto.AddressDto;
+import by.findsport.web.dto.AdminSportResponse;
 import by.findsport.web.dto.AdminUserResponse;
 import by.findsport.web.dto.BookingResponse;
 import by.findsport.web.dto.CurrentUserResponse;
@@ -31,6 +33,7 @@ import by.findsport.web.dto.DictionaryItemResponse;
 import by.findsport.web.dto.EventDetailsResponse;
 import by.findsport.web.dto.EventListItemResponse;
 import by.findsport.web.dto.EventStatusResponse;
+import by.findsport.web.dto.LocalityResponse;
 import by.findsport.web.dto.LocalizedTextDto;
 import by.findsport.web.dto.MediaResponse;
 import by.findsport.web.dto.ModerationCheckResponse;
@@ -74,6 +77,18 @@ public final class ApiMapper {
         return new DictionaryItemResponse(sport.getId(), sport.getCode(), sport.getName().get(language));
     }
 
+    public static AdminSportResponse adminSport(Sport sport) {
+        return new AdminSportResponse(sport.getId(), sport.getCode(), LocalizedTextDto.of(sport.getName()));
+    }
+
+    public static LocalityResponse locality(Locality locality, Language language) {
+        String name = language == Language.EN && locality.getNameEn() != null && !locality.getNameEn().isBlank()
+                ? locality.getNameEn()
+                : locality.getNameRu();
+        return new LocalityResponse(locality.getId(), name, locality.getNameRu(), locality.getNameEn(),
+                locality.getRegionCode(), locality.getLatitude(), locality.getLongitude());
+    }
+
     public static EventListItemResponse eventListItem(Event event, Language language) {
         BigDecimal minPrice = event.getOffers().stream()
                 .map(EventOffer::getPrice)
@@ -109,6 +124,8 @@ public final class ApiMapper {
                 event.getStartsAt(),
                 event.getEndsAt(),
                 publicAddress(event, language),
+                event.getLatitude(),
+                event.getLongitude(),
                 event.getAgeMin(),
                 event.getAgeMax(),
                 event.getOffers().stream()
@@ -145,6 +162,8 @@ public final class ApiMapper {
                 event.getEndsAt(),
                 event.getRegion().getId(),
                 AddressDto.of(event.getAddress()),
+                event.getLatitude(),
+                event.getLongitude(),
                 event.getAgeMin(),
                 event.getAgeMax(),
                 event.getParticipantLimit(),
@@ -195,6 +214,8 @@ public final class ApiMapper {
                 ids(provider.getSports()),
                 provider.getRegion().getId(),
                 AddressDto.of(provider.getAddress()),
+                provider.getLatitude(),
+                provider.getLongitude(),
                 LocalizedTextDto.of(provider.getServiceArea()),
                 LocalizedTextDto.of(provider.getWorkingHours()),
                 provider.getContactPhone(),
@@ -231,14 +252,18 @@ public final class ApiMapper {
 
     public static ModerationHistoryItemResponse moderationHistoryItem(EventModeration submission) {
         return new ModerationHistoryItemResponse(submission.getId(), submission.getCreatedAt(),
-                submission.getSubmittedBy().getId(), submission.getDecision(), submission.getReason(),
-                submission.getModerator() == null ? null : submission.getModerator().getId(), submission.getDecidedAt());
+                submission.getSubmittedBy().getId(), userLabel(submission.getSubmittedBy()),
+                submission.getDecision(), submission.getReason(),
+                submission.getModerator() == null ? null : submission.getModerator().getId(),
+                userLabel(submission.getModerator()), submission.getDecidedAt());
     }
 
     public static ModerationHistoryItemResponse moderationHistoryItem(ProviderModeration submission) {
         return new ModerationHistoryItemResponse(submission.getId(), submission.getCreatedAt(),
-                submission.getSubmittedBy().getId(), submission.getDecision(), submission.getReason(),
-                submission.getModerator() == null ? null : submission.getModerator().getId(), submission.getDecidedAt());
+                submission.getSubmittedBy().getId(), userLabel(submission.getSubmittedBy()),
+                submission.getDecision(), submission.getReason(),
+                submission.getModerator() == null ? null : submission.getModerator().getId(),
+                userLabel(submission.getModerator()), submission.getDecidedAt());
     }
 
     public static ProviderModerationQueueItemResponse providerModerationQueueItem(ProviderModeration submission) {
@@ -276,6 +301,8 @@ public final class ApiMapper {
                         .toList(),
                 provider.getRegion().getName().get(language),
                 AddressDto.of(provider.getAddress()),
+                provider.getLatitude(),
+                provider.getLongitude(),
                 localized(provider.getServiceArea(), language),
                 provider.getWorkingHours().get(language),
                 provider.isPhonePublic() ? provider.getContactPhone() : null,
@@ -335,7 +362,17 @@ public final class ApiMapper {
     }
 
     public static CurrentUserResponse currentUser(User user) {
-        return new CurrentUserResponse(user.getId(), user.getEmail(), user.getRole(), user.getDisplayName());
+        return new CurrentUserResponse(user.getId(), user.getEmail(), user.getRole(), user.getDisplayName(),
+                user.getPreferredLanguage(), user.isMfaEnabled(), user.canUseMfa());
+    }
+
+    private static String userLabel(User user) {
+        if (user == null) {
+            return null;
+        }
+        return user.getDisplayName() != null && !user.getDisplayName().isBlank()
+                ? user.getDisplayName()
+                : user.getEmail();
     }
 
     /**

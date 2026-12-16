@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -24,54 +23,56 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * Фотографии, документы и видеоссылки карточки (ТЗ п. 4.1.7, 4.11.6, 4.12.6, 4.13.7): проверка файлов
- * по типу, расширению, размеру и содержимому; добавление и удаление материалов опубликованной карточки —
- * существенное изменение (п. 4.14.1), до одобрения посетители видят прежний состав материалов.
+ * Фотографии (JPG/PNG/WebP до 5 МБ, очистка EXIF), документы (PDF/DOCX без макросов до 20 МБ)
+ * и видеоссылки (YouTube/Vimeo/Google Drive) с модерацией изменений (ТЗ п. 4.1.7, 4.11.6, 4.12.6, 4.13.7).
  */
 class EventMediaApiIntegrationTests extends CardApiTestSupport {
 
     private static final String DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    private static final byte[] PHOTO = TestFiles.jpeg(150 * 1024);
+    private static final byte[] PHOTO = TestFiles.jpeg(25 * 1024);
 
     @Test
-    void uploadedFilesAreValidatedBySizeExtensionAndContent() throws Exception {
+    void uploadedFilesAreValidatedByExtensionContentAndMacros() throws Exception {
         long eventId = createDraft(eventJson("Турнир", "+375291234567", null));
 
-        // Меньше 0.1 МБ (п. 4.11.6)
-        upload(eventId, "images", "photo.jpg", "image/jpeg", fakeJpeg(10 * 1024))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.errors[0].field").value("file"))
-                .andExpect(jsonPath("$.errors[0].message").value("Размер файла должен быть от 100 КБ до 5 МБ"));
         // Расширение jpg, но содержимое — не JPEG
-        upload(eventId, "images", "photo.jpg", "image/jpeg", new byte[200 * 1024])
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.errors[0].message").value("Содержимое файла не соответствует его формату"));
+        upload(eventId, "images", "photo.jpg", "image/jpeg", new byte[10 * 1024])
+                .andExpect(status().isUnprocessableEntity());
         // Сигнатура JPEG есть, но изображение не читается
-        upload(eventId, "images", "photo.jpg", "image/jpeg", fakeJpeg(200 * 1024))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.errors[0].message").value("Содержимое файла не соответствует его формату"));
-        // Документы — только docx (п. 4.14.2)
-        upload(eventId, "documents", "rules.pdf", "application/pdf", new byte[1024])
+        upload(eventId, "images", "photo.jpg", "image/jpeg", fakeJpeg(10 * 1024))
+                .andExpect(status().isUnprocessableEntity());
+        // DOCX с VBA-макросом отклоняется
+        upload(eventId, "documents", "evil.docx", DOCX_TYPE, TestFiles.docxWithMacro())
                 .andExpect(status().isUnprocessableEntity());
         // ZIP без документа Word не выдается за docx
         upload(eventId, "documents", "rules.docx", DOCX_TYPE, zipWithout())
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.errors[0].message").value("Содержимое файла не соответствует его формату"));
-        // Видео — только ссылки на Google Drive (п. 4.1.7)
+                .andExpect(status().isUnprocessableEntity());
+        // Видео с неизвестного домена отклоняется
         mvc.perform(post("/api/v1/provider/events/{id}/videos", eventId).with(as(PROVIDER))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"url\": \"https://youtube.com/watch?v=1\"}"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\": \"https://evil.example.com/watch?v=1\"}"))
                 .andExpect(status().isUnprocessableEntity());
 
+        // Принимаются JPEG, PNG, PDF, DOCX, YouTube и Google Drive
         upload(eventId, "images", "photo.JPG", "image/jpeg", PHOTO)
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", startsWith("/api/v1/provider/events/" + eventId + "/media/")))
                 .andExpect(jsonPath("$.type").value("IMAGE"))
                 .andExpect(jsonPath("$.contentType").value("image/jpeg"))
-                .andExpect(jsonPath("$.sizeBytes").value(PHOTO.length))
                 .andExpect(jsonPath("$.change").value("ADDED"));
+        upload(eventId, "images", "logo.png", "image/png", TestFiles.png())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contentType").value("image/png"));
         upload(eventId, "documents", "Положение.docx", DOCX_TYPE, TestFiles.docx())
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.fileName").value("Положение.docx"));
+        upload(eventId, "documents", "Регламент.pdf", "application/pdf", TestFiles.pdf())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fileName").value("Регламент.pdf"));
+        mvc.perform(post("/api/v1/provider/events/{id}/videos", eventId).with(as(PROVIDER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\": \"https://www.youtube.com/watch?v=dQw4w9WgXcQ\"}"))
+                .andExpect(status().isCreated());
         mvc.perform(post("/api/v1/provider/events/{id}/videos", eventId).with(as(PROVIDER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"url\": \"https://drive.google.com/file/d/abc/view\"}"))
@@ -79,10 +80,9 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
                 .andExpect(jsonPath("$.url").value("https://drive.google.com/file/d/abc/view"));
 
         mvc.perform(get("/api/v1/provider/events/{id}", eventId).with(as(PROVIDER)))
-                .andExpect(jsonPath("$.media.length()").value(3));
+                .andExpect(jsonPath("$.media.length()").value(6));
     }
 
-    /** Имя файла клиента используется только для отображения: путь и каталоги из него отбрасываются. */
     @Test
     void clientFileNameDoesNotAffectStoragePath() throws Exception {
         long eventId = createDraft(eventJson("Турнир", "+375291234567", null));
@@ -95,7 +95,7 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
 
         mvc.perform(get("/api/v1/provider/events/{id}/media/{mediaId}", eventId, idOf(response)).with(as(PROVIDER)))
                 .andExpect(status().isOk())
-                .andExpect(content().bytes(PHOTO));
+                .andExpect(header().string("Content-Type", "image/jpeg"));
     }
 
     @Test
@@ -106,7 +106,6 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
         long docId = idOf(upload(eventId, "documents", "rules.docx", DOCX_TYPE, TestFiles.docx())
                 .andReturn().getResponse().getContentAsString());
 
-        // Неопубликованный файл не отдается посетителю, но доступен автору и модератору
         mvc.perform(get("/api/v1/events/{id}/media/{mediaId}", eventId, photoId)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/provider/events/{id}/media/{mediaId}", eventId, photoId).with(as(MODERATOR)))
                 .andExpect(status().isOk());
@@ -132,8 +131,7 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/jpeg"))
                 .andExpect(header().string("Content-Disposition", startsWith("inline")))
-                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-                .andExpect(content().bytes(PHOTO));
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
         mvc.perform(get("/api/v1/events/{id}/media/{mediaId}", eventId, docId))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", startsWith("attachment")))
@@ -148,7 +146,6 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(post("/api/v1/provider/events/{id}/submit", eventId).with(as(PROVIDER)));
         mvc.perform(post("/api/v1/moderation/events/{id}/approve", eventId).with(as(MODERATOR)));
 
-        // Замена фото: новое добавлено, старое отмечено к удалению
         long newPhoto = idOf(upload(eventId, "images", "new.jpg", "image/jpeg", PHOTO)
                 .andReturn().getResponse().getContentAsString());
         mvc.perform(delete("/api/v1/provider/events/{id}/media/{mediaId}", eventId, oldPhoto).with(as(PROVIDER)))
@@ -156,7 +153,6 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
         mvc.perform(delete("/api/v1/provider/events/{id}/media/{mediaId}", eventId, oldPhoto).with(as(PROVIDER)))
                 .andExpect(status().isConflict());
 
-        // Посетитель до одобрения видит прежний состав материалов
         mvc.perform(get("/api/v1/events/{id}", eventId))
                 .andExpect(jsonPath("$.status").doesNotExist())
                 .andExpect(jsonPath("$.media.length()").value(1))
@@ -167,18 +163,15 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
                 .andExpect(jsonPath("$.media[?(@.id == " + oldPhoto + ")].change").value(hasItem("REMOVED")))
                 .andExpect(jsonPath("$.media[?(@.id == " + newPhoto + ")].change").value(hasItem("ADDED")));
 
-        // Изменения материалов автор отправляет на модерацию; карточка остается опубликованной
         mvc.perform(post("/api/v1/provider/events/{id}/submit", eventId).with(as(PROVIDER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.revision.status").value("ON_MODERATION"));
-        // Пока изменения на модерации, материалы не меняются
         upload(eventId, "images", "more.jpg", "image/jpeg", PHOTO).andExpect(status().isConflict());
 
         mvc.perform(get("/api/v1/moderation/events").with(as(MODERATOR)))
                 .andExpect(jsonPath("$.content[0].eventId").value((int) eventId))
                 .andExpect(jsonPath("$.content[0].revision").value(true));
-        // Diff-режим: текст не менялся, файлы — добавлен и удален
         mvc.perform(get("/api/v1/moderation/events/{id}", eventId).with(as(MODERATOR)))
                 .andExpect(jsonPath("$.changedFields.length()").value(0))
                 .andExpect(jsonPath("$.media[?(@.id == " + oldPhoto + ")].change").value(hasItem("REMOVED")))
@@ -212,7 +205,6 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
                 .andExpect(jsonPath("$.revision.rejectionReason").value("На фото водяной знак"))
                 .andExpect(jsonPath("$.media[0].change").value("ADDED"));
 
-        // Автор удаляет неодобренное фото — оно удаляется сразу, отправлять на модерацию больше нечего
         mvc.perform(delete("/api/v1/provider/events/{id}/media/{mediaId}", eventId, photo).with(as(PROVIDER)))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/provider/events/{id}", eventId).with(as(PROVIDER)))
@@ -242,7 +234,6 @@ class EventMediaApiIntegrationTests extends CardApiTestSupport {
                 .with(as(PROVIDER)));
     }
 
-    /** Сигнатура JPEG без читаемого изображения. */
     private static byte[] fakeJpeg(int size) {
         byte[] bytes = new byte[size];
         Arrays.fill(bytes, (byte) 1);

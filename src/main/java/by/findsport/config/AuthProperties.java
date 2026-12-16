@@ -5,16 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Параметры регистрации, входа и восстановления доступа.
- *
- * @param maxFailedLogins         число последовательных неуспешных входов до ограничения (п. 4.2.3)
- * @param lockoutDuration         длительность временного ограничения входа (п. 4.2.3)
- * @param adminSessionTimeout     предельная неактивность административной сессии (п. 4.2.4)
- * @param emailVerificationTtl    срок действия ссылки подтверждения e-mail
- * @param passwordResetTtl        срок действия ссылки восстановления доступа
- * @param publicBaseUrl           адрес веб-интерфейса для ссылок в письмах
- * @param mailFrom                адрес отправителя писем
- * @param publicForms             ограничение частоты отправки публичных форм (п. 4.2.14)
+ * Параметры регистрации, входа, MFA и восстановления доступа.
  */
 @ConfigurationProperties("findsport.auth")
 public record AuthProperties(
@@ -25,6 +16,7 @@ public record AuthProperties(
         @DefaultValue("1h") Duration passwordResetTtl,
         @DefaultValue("http://localhost:8080") String publicBaseUrl,
         @DefaultValue("no-reply@findsport.by") String mailFrom,
+        @DefaultValue("dev-local-mfa-key-change-in-production-32b") String mfaEncryptionKey,
         @DefaultValue PublicForms publicForms) {
 
     /**

@@ -1,118 +1,113 @@
 package by.findsport.service;
 
+import dev.samstevens.totp.code.CodeGenerator;
+import dev.samstevens.totp.code.DefaultCodeGenerator;
+import dev.samstevens.totp.code.HashingAlgorithm;
+import dev.samstevens.totp.exceptions.CodeGenerationException;
+import dev.samstevens.totp.exceptions.QrGenerationException;
+import dev.samstevens.totp.qr.QrData;
+import dev.samstevens.totp.qr.QrGenerator;
+import dev.samstevens.totp.qr.ZxingPngQrGenerator;
+import dev.samstevens.totp.secret.DefaultSecretGenerator;
+import dev.samstevens.totp.secret.SecretGenerator;
+import dev.samstevens.totp.util.Utils;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
+import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.Locale;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
+import java.util.OptionalLong;
 import org.springframework.stereotype.Service;
 
 /**
- * Генерация и проверка кодов многофакторной аутентификации (TOTP, RFC 6238) для
- * административных учетных записей (ТЗ п. 4.13.3). Реализация собственная: внешние
- * сервисы аутентификации в объем работ не входят (п. 8.6).
+ * Генерация, проверка (с защитой от replay и constant-time сравнением) и построение QR-кода TOTP (RFC 6238)
+ * на базе стандартной библиотеки {@code dev.samstevens.totp} (ТЗ п. 4.13.3).
  */
 @Service
 public class TotpService {
 
-    private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    private static final int SECRET_BYTES = 20;
     private static final int STEP_SECONDS = 30;
     private static final int DIGITS = 6;
-    /** Допустимое расхождение по времени: предыдущий и следующий шаг. */
     private static final int WINDOW = 1;
+    private static final HashingAlgorithm ALGORITHM = HashingAlgorithm.SHA1;
 
-    private final SecureRandom random = new SecureRandom();
+    private final SecretGenerator secretGenerator = new DefaultSecretGenerator(32);
+    private final CodeGenerator codeGenerator = new DefaultCodeGenerator(ALGORITHM, DIGITS);
+    private final QrGenerator qrGenerator = new ZxingPngQrGenerator();
 
-    /** Секрет для приложения-аутентификатора. */
     public String generateSecret() {
-        byte[] bytes = new byte[SECRET_BYTES];
-        random.nextBytes(bytes);
-        StringBuilder result = new StringBuilder();
-        int value = 0;
-        int bits = 0;
-        for (byte b : bytes) {
-            value = (value << 8) | (b & 0xFF);
-            bits += 8;
-            while (bits >= 5) {
-                result.append(ALPHABET.charAt((value >>> (bits - 5)) & 0x1F));
-                bits -= 5;
-            }
-        }
-        if (bits > 0) {
-            result.append(ALPHABET.charAt((value << (5 - bits)) & 0x1F));
-        }
-        return result.toString();
+        return secretGenerator.generate();
     }
 
-    /** Код для текущего 30-секундного шага. */
+    /** Код для указанного момента времени. */
     public String code(String secret, Instant moment) {
-        long counter = moment.getEpochSecond() / STEP_SECONDS;
-        byte[] key = decode(secret);
-        byte[] data = new byte[8];
-        for (int i = 7; i >= 0; i--) {
-            data[i] = (byte) (counter & 0xFF);
-            counter >>= 8;
-        }
+        long bucket = Math.floorDiv(moment.getEpochSecond(), STEP_SECONDS);
         try {
-            Mac mac = Mac.getInstance("HmacSHA1");
-            mac.init(new SecretKeySpec(key, "HmacSHA1"));
-            byte[] hash = mac.doFinal(data);
-            int offset = hash[hash.length - 1] & 0x0F;
-            int binary = ((hash[offset] & 0x7F) << 24) | ((hash[offset + 1] & 0xFF) << 16)
-                    | ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF);
-            int code = binary % (int) Math.pow(10, DIGITS);
-            return String.format(Locale.ROOT, "%0" + DIGITS + "d", code);
-        } catch (Exception e) {
+            return codeGenerator.generate(secret, bucket);
+        } catch (CodeGenerationException e) {
             throw new IllegalStateException("Не удалось вычислить код аутентификации", e);
         }
     }
 
-    /** Проверка кода с допуском на одно шаговое окно в каждую сторону. */
+    /** Проверка кода без привязки к истории шагов. */
     public boolean verify(String secret, String code, Instant moment) {
+        return findMatchingStep(secret, code, moment, null).isPresent();
+    }
+
+    /**
+     * Проверяет TOTP-код в окне {@code [-1, +1]} шагов с constant-time сравнением и защитой от повторного
+     * использования (принимает только шаг строго больше {@code lastAcceptedStep}).
+     *
+     * @return номер принятого 30-секундного шага либо {@link OptionalLong#empty()}
+     */
+    public OptionalLong findMatchingStep(String secret, String code, Instant moment, Long lastAcceptedStep) {
         if (secret == null || code == null || code.isBlank()) {
-            return false;
+            return OptionalLong.empty();
         }
-        String normalized = code.replace(" ", "");
+        String normalized = code.replaceAll("[\\s-]", "");
+        if (normalized.length() != DIGITS) {
+            return OptionalLong.empty();
+        }
+        long currentBucket = Math.floorDiv(moment.getEpochSecond(), STEP_SECONDS);
+        byte[] providedBytes = normalized.getBytes(StandardCharsets.UTF_8);
         for (int shift = -WINDOW; shift <= WINDOW; shift++) {
-            String expected = code(secret, moment.plusSeconds((long) shift * STEP_SECONDS));
-            if (expected.equals(normalized)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Ссылка для добавления учетной записи в приложение-аутентификатор. */
-    public String provisioningUri(String secret, String account, String issuer) {
-        return "otpauth://totp/" + urlEncode(issuer + ":" + account)
-                + "?secret=" + secret + "&issuer=" + urlEncode(issuer) + "&algorithm=SHA1&digits=" + DIGITS
-                + "&period=" + STEP_SECONDS;
-    }
-
-    private static String urlEncode(String value) {
-        return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
-    }
-
-    private static byte[] decode(String base32) {
-        String normalized = base32.trim().toUpperCase(Locale.ROOT).replace("=", "");
-        int bits = 0;
-        int value = 0;
-        byte[] result = new byte[normalized.length() * 5 / 8];
-        int index = 0;
-        for (char c : normalized.toCharArray()) {
-            int position = ALPHABET.indexOf(c);
-            if (position < 0) {
+            long candidateBucket = currentBucket + shift;
+            if (lastAcceptedStep != null && candidateBucket <= lastAcceptedStep) {
                 continue;
             }
-            value = (value << 5) | position;
-            bits += 5;
-            if (bits >= 8) {
-                result[index++] = (byte) ((value >>> (bits - 8)) & 0xFF);
-                bits -= 8;
+            try {
+                String expected = codeGenerator.generate(secret, candidateBucket);
+                if (MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), providedBytes)) {
+                    return OptionalLong.of(candidateBucket);
+                }
+            } catch (CodeGenerationException e) {
+                throw new IllegalStateException("Не удалось проверить код аутентификации", e);
             }
         }
-        return result;
+        return OptionalLong.empty();
+    }
+
+    public String provisioningUri(String secret, String account, String issuer) {
+        return buildQrData(secret, account, issuer).getUri();
+    }
+
+    /** Data URI PNG-изображения QR-кода для сканирования приложением-аутентификатором. */
+    public String qrDataUri(String secret, String account, String issuer) {
+        try {
+            QrData data = buildQrData(secret, account, issuer);
+            byte[] png = qrGenerator.generate(data);
+            return Utils.getDataUriForImage(png, qrGenerator.getImageMimeType());
+        } catch (QrGenerationException e) {
+            throw new IllegalStateException("Не удалось сформировать QR-код MFA", e);
+        }
+    }
+
+    private static QrData buildQrData(String secret, String account, String issuer) {
+        return new QrData.Builder()
+                .label(account)
+                .secret(secret)
+                .issuer(issuer)
+                .algorithm(ALGORITHM)
+                .digits(DIGITS)
+                .period(STEP_SECONDS)
+                .build();
     }
 }
