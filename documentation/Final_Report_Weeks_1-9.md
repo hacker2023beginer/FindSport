@@ -12,7 +12,7 @@
 | База данных и миграции | PostgreSQL 17, 13 миграций Flyway (`V1`–`V13`, включая справочник 150 населённых пунктов РБ и контур страны для валидации координат), `pg_trgm` + `tsvector` GIN с нормализацией «ё/е» |
 | Автоматические тесты (Backend) | **128 тестов** (JUnit 5 + Testcontainers PostgreSQL 17, без `@Transactional` на MockMvc, включая многопоточный тест бронирования, проверку отзыва JDBC-сессий, JPA Specifications для PostgreSQL и регрессии исправленных дефектов) |
 | Демонстрационные данные | Включены по умолчанию (`SEED_ENABLED=true`): 120 мероприятий в Docker-прототипе (плюс черновик и карточка на модерации), 12 поставщиков, 6 заявок, 12 отзывов, 30 JPEG-постеров, 10 видеоссылок, 5 PDF-документов; справочник 150+ городов и посёлков РБ |
-| Автоматические тесты (Frontend) | **20 тестов** (Vitest + React Testing Library) + ESLint + TypeScript strict check + сквозная проверка в Chromium |
+| Автоматические тесты (Frontend) | **22 теста** (Vitest + React Testing Library) + ESLint + TypeScript strict check + сквозная проверка в Chromium |
 | Покрытие кода (JaCoCo) | **89,8 % по строкам** (`3616 / 4026`), 88,3 % в `service`, 92,3 % в `domain`, 90,6 % в `repository` |
 | Статический анализ (Checkstyle) | **0 нарушений** (`mvn checkstyle:check`) |
 | CI/CD | GitHub Actions (`.github/workflows/ci.yml`): frontend + backend + Docker build |

@@ -26,6 +26,7 @@ import type {
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input, Label } from '@/components/ui/input';
+import { DateInput } from '@/components/ui/date-input';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SportMultiSelect } from '@/components/ui/sport-multi-select';
@@ -394,22 +395,19 @@ export function CatalogPage() {
       <div>
         <Label>{t('catalog.dateRange')}</Label>
         <div className="grid grid-cols-1 gap-2">
-          <Input
-            type="date"
+          <DateInput
             value={filters.dateFrom}
             max={filters.dateTo || undefined}
-            onChange={(e) => {
-              const nextFrom = e.target.value;
+            onChange={(nextFrom) => {
               const nextTo = filters.dateTo && nextFrom && filters.dateTo < nextFrom ? '' : filters.dateTo;
               updateFilters({ dateFrom: nextFrom, dateTo: nextTo });
             }}
             aria-label={t('catalog.dateFrom')}
           />
-          <Input
-            type="date"
+          <DateInput
             value={filters.dateTo}
             min={filters.dateFrom || undefined}
-            onChange={(e) => updateFilters({ dateTo: e.target.value })}
+            onChange={(nextTo) => updateFilters({ dateTo: nextTo })}
             aria-label={t('catalog.dateTo')}
           />
         </div>

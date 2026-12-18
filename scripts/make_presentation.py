@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Сборка презентации FindSport по итогам недель 1-9 и ревизии production-ready (pptx)."""
 import os
 from pptx import Presentation
@@ -287,7 +287,7 @@ for i, (v, l, n, c) in enumerate([
         ('150', 'городов и райцентров', 'справочник V13 (GeoNames + RU)', PRIMARY),
         ('120', 'демо-мероприятий', '+ черновик и карточка на модерации', GREEN),
         ('45', 'медиаматериалов', '30 JPEG · 10 видео · 5 PDF', AMBER),
-        ('100 %', 'интерфейса RU/EN', '20 тестов фронтенда, 0 ошибок', RED)]):
+        ('100 %', 'интерфейса RU/EN', '22 теста фронтенда, 0 ошибок', RED)]):
     kpi(s, MARGIN + i * Inches(3.09), Inches(1.5), Inches(2.85), Inches(1.65), v, l, n, accent=c)
 card(s, MARGIN, Inches(3.45), CONTENT_W, Inches(3.15), fill=WHITE)
 text(s, MARGIN + Inches(0.35), Inches(3.62), CONTENT_W - Inches(0.7), Inches(0.3),
@@ -366,7 +366,7 @@ two_shots('Администрирование и личный кабинет', '
 s = slide('Архитектура и качество', 'Проверяемая сборка на реальном PostgreSQL 17')
 for i, (v, l, n, c) in enumerate([
         ('128 / 128', 'тестов бэкенда', 'JUnit 5 + Testcontainers, 0 падений', GREEN),
-        ('20 / 20', 'тестов фронтенда', 'Vitest + React Testing Library', PRIMARY),
+        ('22 / 22', 'тестов фронтенда', 'Vitest + React Testing Library', PRIMARY),
         ('13', 'миграций Flyway', 'V1–V13, ddl-auto: validate', AMBER),
         ('0', 'нарушений Checkstyle', 'JaCoCo ~90 % строк, ESLint + tsc', RED)]):
     kpi(s, MARGIN + i * Inches(3.09), Inches(1.45), Inches(2.85), Inches(1.55), v, l, n, accent=c)
@@ -396,7 +396,7 @@ table(s, MARGIN, Inches(1.42), CONTENT_W, Inches(4.2), data,
       header_size=11, body_size=10.2, first_col_bold=True, row_h=Inches(0.46))
 card(s, MARGIN, Inches(5.82), CONTENT_W, Inches(0.85), fill=NAVY, line=None)
 text(s, MARGIN + Inches(0.3), Inches(5.96), CONTENT_W - Inches(0.6), Inches(0.6),
-     [('Итог проверок: 128 / 128 тестов бэкенда, 20 / 20 тестов фронтенда, 15 UI-проверок и 7 проверок заявок в Chromium — '
+     [('Итог проверок: 128 / 128 тестов бэкенда, 22 / 22 теста фронтенда, 15 UI-проверок и 7 проверок заявок в Chromium — '
        'все пройдены, открытых блокирующих дефектов нет.',
        {'size': 13.5, 'color': WHITE})])
 

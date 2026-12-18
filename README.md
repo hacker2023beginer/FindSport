@@ -82,6 +82,7 @@ ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='ChangeMe-2026' mvn spring-boot:ru
 - Координаты площадок проверяются по контуру Беларуси (`BelarusOutline`, GADM 4.1): точку за пределами страны нельзя поставить на карте и отправить через API (`coordinatesInsideBelarus`).
 - При регистрации имя пользователя/название организации обязательно; тумблеры «показывать телефон/e-mail» недоступны и сбрасываются, если контакт не указан (`phonePublicAllowed`, `emailPublicAllowed`).
 - На интерактивной карте плашка атрибуции Leaflet в углу отключена; подпись об источниках OpenStreetMap вынесена под карту.
+- Поля выбора даты и даты-времени поддерживают посимвольный ввод с клавиатуры в сегментах «мм / дд / гггг» (и в фильтре «Период проведения», и в форме мероприятия) без сброса значения при незавершённом вводе.
 
 ## Тестирование и проверки
 
@@ -89,7 +90,7 @@ ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='ChangeMe-2026' mvn spring-boot:ru
 # Бэкенд: 128 тестов на реальном PostgreSQL 17 (Testcontainers) + JaCoCo + Checkstyle
 mvn -B test jacoco:report checkstyle:check
 
-# Фронтенд: ESLint, Vitest + React Testing Library (20 тестов), TypeScript и production-сборка
+# Фронтенд: ESLint, Vitest + React Testing Library (22 теста), TypeScript и production-сборка
 cd frontend && npm run lint && npm test && npm run build
 
 # Нагрузочное тестирование (k6)

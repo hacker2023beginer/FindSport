@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, statusBadgeVariant } from '@/components/ui/badge';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input, Label, Textarea } from '@/components/ui/input';
+import { DateTimeInput } from '@/components/ui/date-input';
 import { OptionalEnSection } from '@/components/ui/optional-en-section';
 import { Switch } from '@/components/ui/switch';
 import { SportMultiSelect } from '@/components/ui/sport-multi-select';
@@ -1560,29 +1561,26 @@ function ProviderEventsSection({ lang }: { lang: Language }) {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <Label required>{t('event.startsAt')} (UTC+3)</Label>
-                  <Input
-                    type="datetime-local"
+                  <DateTimeInput
                     required
                     value={form.startsAt}
-                    onChange={(e) => setForm((f) => (f ? { ...f, startsAt: e.target.value } : f))}
+                    onChange={(next) => setForm((f) => (f ? { ...f, startsAt: next } : f))}
                   />
                 </div>
                 <div>
                   <Label>{t('event.endsAt')} (UTC+3)</Label>
-                  <Input
-                    type="datetime-local"
+                  <DateTimeInput
                     min={form.startsAt || undefined}
                     value={form.endsAt}
-                    onChange={(e) => setForm((f) => (f ? { ...f, endsAt: e.target.value } : f))}
+                    onChange={(next) => setForm((f) => (f ? { ...f, endsAt: next } : f))}
                   />
                 </div>
                 <div>
                   <Label>{t('event.deadline')} (UTC+3)</Label>
-                  <Input
-                    type="datetime-local"
+                  <DateTimeInput
                     max={form.startsAt || undefined}
                     value={form.registrationDeadline}
-                    onChange={(e) => setForm((f) => (f ? { ...f, registrationDeadline: e.target.value } : f))}
+                    onChange={(next) => setForm((f) => (f ? { ...f, registrationDeadline: next } : f))}
                   />
                 </div>
               </div>

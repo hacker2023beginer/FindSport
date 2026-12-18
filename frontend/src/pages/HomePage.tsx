@@ -10,6 +10,7 @@ import type { DictionaryItemResponse, EventListItemResponse, HomeResponse } from
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
+import { DateInput } from '@/components/ui/date-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CatalogCard } from '@/components/catalog/CatalogCard';
 import { Badge } from '@/components/ui/badge';
@@ -129,10 +130,9 @@ export function HomePage() {
             </div>
 
             <div className="lg:col-span-2">
-              <Input
-                type="date"
+              <DateInput
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                onChange={setDateFrom}
                 aria-label={t('home.dateLabel')}
               />
             </div>

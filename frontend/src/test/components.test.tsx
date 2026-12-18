@@ -1,15 +1,58 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
+import { DateInput, DateTimeInput } from '@/components/ui/date-input';
 import { OptionalEnSection } from '@/components/ui/optional-en-section';
 import { WorkingHoursEditor } from '@/components/ui/working-hours-editor';
 import { ScrollToTop } from '@/components/layout/ScrollToTop';
 import { SportMultiSelect } from '@/components/ui/sport-multi-select';
 import { CatalogCard } from '@/components/catalog/CatalogCard';
 import type { CatalogItemResponse } from '@/types/api';
+
+describe('DateInput', () => {
+  it('keeps keyboard typing stable and commits only complete dates', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <DateInput value="2026-12-25" onChange={onChange} aria-label="Дата начала" />,
+    );
+    const input = screen.getByLabelText('Дата начала') as HTMLInputElement;
+    expect(input.value).toBe('2026-12-25');
+
+    fireEvent.focus(input);
+    // Промежуточное пустое значение при посимвольном вводе не должно сбрасывать поле.
+    fireEvent.change(input, { target: { value: '' } });
+    expect(onChange).not.toHaveBeenCalled();
+    // Неполный год (0002 вместо 2026) тоже не коммитим.
+    fireEvent.change(input, { target: { value: '0002-12-25' } });
+    expect(onChange).not.toHaveBeenCalled();
+    // Полная дата передаётся наружу.
+    fireEvent.change(input, { target: { value: '2026-12-05' } });
+    expect(onChange).toHaveBeenCalledWith('2026-12-05');
+
+    rerender(<DateInput value="2026-12-05" onChange={onChange} aria-label="Дата начала" />);
+    expect(input.value).toBe('2026-12-05');
+
+    // Очистка поля фиксируется при потере фокуса.
+    onChange.mockReset();
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith('');
+  });
+
+  it('supports datetime-local fields without resetting partial input', () => {
+    const onChange = vi.fn();
+    render(<DateTimeInput value="2027-02-11T09:00" onChange={onChange} aria-label="Начало" />);
+    const input = screen.getByLabelText('Начало') as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '' } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '2027-02-12T10:30' } });
+    expect(onChange).toHaveBeenCalledWith('2027-02-12T10:30');
+  });
+});
 
 describe('SportMultiSelect', () => {
   const sports = [

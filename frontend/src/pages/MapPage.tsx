@@ -11,6 +11,7 @@ import { BelarusMap, type MapBounds } from '@/components/map/BelarusMap';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
+import { DateInput } from '@/components/ui/date-input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateTime, formatPrice } from '@/lib/format';
@@ -201,10 +202,9 @@ export function MapPage() {
           />
         </div>
         <div className="lg:col-span-2">
-          <Input
-            type="date"
+          <DateInput
             value={filters.dateFrom}
-            onChange={(e) => updateFilters({ dateFrom: e.target.value })}
+            onChange={(nextDate) => updateFilters({ dateFrom: nextDate })}
             aria-label={t('catalog.dateFrom')}
           />
         </div>
