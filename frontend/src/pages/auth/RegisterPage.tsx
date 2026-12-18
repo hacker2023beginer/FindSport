@@ -28,12 +28,17 @@ export function RegisterPage() {
     e.preventDefault();
     setErrorMessage(null);
     setFieldErrors({});
+    const trimmedName = displayName.trim();
+    if (!trimmedName) {
+      setFieldErrors({ displayName: t('auth.displayNameRequired') });
+      return;
+    }
     setSubmitting(true);
     try {
       await api.post('/api/v1/auth/register', {
         email: email.trim(),
         password,
-        displayName: displayName.trim() || null,
+        displayName: trimmedName,
         accountType,
         termsAccepted,
         privacyPolicyAccepted: privacyAccepted,
@@ -150,9 +155,10 @@ export function RegisterPage() {
             </div>
 
             <div>
-              <Label htmlFor="reg-name">{t('auth.displayName')}</Label>
+              <Label htmlFor="reg-name" required>{t('auth.displayName')}</Label>
               <Input
                 id="reg-name"
+                required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 maxLength={100}

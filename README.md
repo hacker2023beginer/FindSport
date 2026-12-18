@@ -4,14 +4,14 @@
 
 ## Архитектура и технологический стек
 
-- **Backend:** Java 21, Spring Boot 3.5, Spring Security 6, Spring Data JPA, Spring Session JDBC, Flyway (12 миграций), Bucket4j + Caffeine (rate limiting), MapStruct, Thymeleaf (HTML-письма), Micrometer + Prometheus Actuator, OpenAPI 3 (Springdoc).
+- **Backend:** Java 21, Spring Boot 3.5, Spring Security 6, Spring Data JPA, Spring Session JDBC, Flyway (13 миграций, `V1–V13`), Bucket4j + Caffeine (rate limiting), MapStruct, Thymeleaf (HTML-письма), Micrometer + Prometheus Actuator, OpenAPI 3 (Springdoc).
 - **База данных:** PostgreSQL 17 (`pg_trgm`, полнотекстовый поиск `tsvector` с нормализацией «ё/е», географические справочники областей и населённых пунктов РБ, базовый справочник видов спорта).
 - **Frontend:** React 19, TypeScript 5, Vite 6, Tailwind CSS v4, Radix UI, TanStack Query, React Router v7, Leaflet (OpenStreetMap с кластеризацией), Recharts, i18next (RU / EN), Sonner.
 - **Тестирование и контроль качества:** JUnit 5, Testcontainers (PostgreSQL 17), JaCoCo (покрытие ~90% по строкам), Checkstyle (0 нарушений), Vitest + React Testing Library, k6 (нагрузочный профиль).
 
 ## Быстрый старт (Docker Compose)
 
-Платформа запускается без предзаполненных тестовых данных (`SEED_ENABLED=false` по умолчанию) — в базе присутствуют только системные справочники (области и населённые пункты РБ, 14 базовых видов спорта, настройки платформы).
+Прототип запускается с включёнными демонстрационными данными (`SEED_ENABLED=true` по умолчанию) — сразу после старта на любой машине посетителям видны мероприятия, поставщики, заявки, отзывы и медиаматериалы (фото, видео, PDF). В промышленной среде генератор отключается: `SEED_ENABLED=false` (тогда создаются только системные справочники: 7 регионов, 150 населённых пунктов РБ из справочника V13, 14 базовых видов спорта и настройки платформы).
 
 ```bash
 # Linux / macOS
@@ -37,6 +37,17 @@ docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build 
 | Почта локально (Mailpit) | http://localhost:8025 |
 
 Остановка стенда: `docker compose -f docker-compose.yml -f docker-compose.prototype.yml down`.
+
+### Демонстрационные данные и учётные записи
+
+Прототип (`docker compose -f docker-compose.yml -f docker-compose.prototype.yml`) создаёт 120 опубликованных мероприятий (плюс черновик и карточку на модерации), 12 профилей поставщиков, 6 заявок, 12 отзывов, а также 30 JPEG-постеров, 10 видеоссылок (YouTube/Vimeo) и 5 PDF-документов. Локальный запуск `mvn spring-boot:run` использует значения `application.yml` по умолчанию (2000 мероприятий, 20 поставщиков) — для облегчённого набора задайте `SEED_EVENTS=120 SEED_PROVIDERS=12`.
+
+| Роль | E-mail | Пароль |
+|---|---|---|
+| Пользователь | `user@findsport.by` | `Seed-123` |
+| Модератор | `moderator@findsport.by` | `Seed-123` |
+| Поставщик | `seed-provider-0@example.by` | `Seed-123` |
+| Администратор | `admin@findsport.by` | `ChangeMe-2026` |
 
 ## Локальная разработка (без сборки Docker-образа)
 
@@ -65,10 +76,17 @@ ADMIN_EMAIL=admin@findsport.by ADMIN_PASSWORD='ChangeMe-2026' mvn spring-boot:ru
 - `/admin/*` — панель администратора (KPI, графики Recharts, фильтруемый реестр пользователей, CRUD справочников видов спорта и населённых пунктов с подтверждением удаления, реестры заявок и отзывов с пагинацией, экспорт CSV с защитой от CSV-инъекций, типизированные настройки платформы, MFA)
 - `/about`, `/contacts`, `/help`, `/privacy`, `/terms`, `/publishing-rules` — информационные и правовые страницы (с автоматической прокруткой в начало страницы и выделенной страницей 404)
 
+### Справочник населённых пунктов и валидация
+
+- В миграции `V13__localities_dictionary.sql` загружен справочник 150 городов и районных центров Беларуси (русские названия, область, координаты). В профилях поставщиков и карточках мероприятий населённый пункт выбирается только из списка с автоподстановкой области и координат; произвольный ввод отклоняется на клиенте и сервере (`address.locality`).
+- Координаты площадок проверяются по контуру Беларуси (`BelarusOutline`, GADM 4.1): точку за пределами страны нельзя поставить на карте и отправить через API (`coordinatesInsideBelarus`).
+- При регистрации имя пользователя/название организации обязательно; тумблеры «показывать телефон/e-mail» недоступны и сбрасываются, если контакт не указан (`phonePublicAllowed`, `emailPublicAllowed`).
+- На интерактивной карте плашка атрибуции Leaflet в углу отключена; подпись об источниках OpenStreetMap вынесена под карту.
+
 ## Тестирование и проверки
 
 ```bash
-# Бэкенд: 124 теста на реальном PostgreSQL 17 (Testcontainers) + JaCoCo + Checkstyle
+# Бэкенд: 128 тестов на реальном PostgreSQL 17 (Testcontainers) + JaCoCo + Checkstyle
 mvn -B test jacoco:report checkstyle:check
 
 # Фронтенд: ESLint, Vitest + React Testing Library (20 тестов), TypeScript и production-сборка
@@ -107,7 +125,7 @@ bash scripts/restore.sh backups/20261215-040000    # восстановлени�
 | `MFA_ENCRYPTION_KEY` | dev-ключ по умолчанию | Ключ AES-256-GCM для шифрования TOTP-секретов (обязательно задать в production) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | пусто | Создание первичного администратора при первом запуске |
 | `UPLOADS_DIR` | `data/uploads` | Каталог хранения загруженных файлов (вне каталогов приложения) |
-| `SEED_ENABLED` | `false` | Генератор синтетических данных (выключен по умолчанию; включается только для нагрузочных и тестовых стендов) |
+| `SEED_ENABLED` | `true` | Генератор демонстрационных данных (включён по умолчанию, чтобы стенд был виден на любой машине; в промышленной среде задайте `false`). Дополнительно: `SEED_EVENTS`, `SEED_PROVIDERS`, `SEED_BOOKINGS`, `SEED_REVIEWS`, `SEED_USER`, `SEED_MODERATOR` |
 
 ## Документация проекта
 

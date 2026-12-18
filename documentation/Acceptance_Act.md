@@ -9,7 +9,7 @@
 | Параметр | Значение |
 |---|---|
 | Версия поставки | `1.0.0` |
-| Backend | Java 21, Spring Boot 3.5, Spring Security 6, Spring Session JDBC, Flyway (`V1`–`V12`), MapStruct, Bucket4j, Micrometer Prometheus |
+| Backend | Java 21, Spring Boot 3.5, Spring Security 6, Spring Session JDBC, Flyway (`V1`–`V13`), MapStruct, Bucket4j, Micrometer Prometheus |
 | Frontend | React 19, TypeScript 5, Vite 6, Tailwind CSS v4, Radix UI, TanStack Query, Leaflet (OpenStreetMap), Recharts, i18next (RU/EN) |
 | Инфраструктура | Многостадийный `Dockerfile` с `HEALTHCHECK`, `docker-compose.yml`, `docker-compose.prototype.yml`, `.github/workflows/ci.yml` |
 | Эксплуатационные скрипты | `scripts/run_prototype.sh` / `.ps1`, `scripts/backup.sh` / `.ps1`, `scripts/restore.sh` / `.ps1`, `scripts/load-test.k6.js` |
@@ -19,10 +19,10 @@
 
 | Вид испытаний | Результат |
 |---|---|
-| Автоматические тесты бэкенда (`mvn -B test`) | **124 / 124 пройдены** на реальном PostgreSQL 17 (Testcontainers) без `@Transactional` на MockMvc, включая многопоточный тест бронирования последнего места, тест отзыва JDBC-сессий и регрессионную проверку фильтров на PostgreSQL |
+| Автоматические тесты бэкенда (`mvn -B test`) | **128 / 128 пройдены** на реальном PostgreSQL 17 (Testcontainers) без `@Transactional` на MockMvc, включая многопоточный тест бронирования последнего места, тест отзыва JDBC-сессий, проверки валидации справочника городов/координат/контактов и регрессионную проверку фильтров на PostgreSQL |
 | Покрытие кода и стиль (`jacoco:report`, `checkstyle:check`) | **89,8 % покрытия по строкам**, **0 нарушений Checkstyle** |
-| Тесты и сборка фронтенда (`npm run lint && npm test && npm run build`) | **20 / 20 тестов Vitest пройдены**, 0 ошибок ESLint и TypeScript; сквозной сценарий проверен в Chromium без ошибок консоли и сети |
-| Сборка и запуск контейнерного стенда | Успешная 3-стадийная сборка Docker, чистый старт без синтетических данных (`SEED_ENABLED=false`), `GET /actuator/health` → `UP` |
+| Тесты и сборка фронтенда (`npm run lint && npm test && npm run build`) | **20 / 20 тестов Vitest пройдены**, 0 ошибок ESLint и TypeScript; сквозной сценарий (регистрация, подтверждение e-mail, заявка, кабинет поставщика, справочник городов, карта) проверен в Chromium без ошибок консоли и сети |
+| Сборка и запуск контейнерного стенда | Успешная 3-стадийная сборка Docker, чистый старт с демонстрационными данными по умолчанию (`SEED_ENABLED=true`: 120 мероприятий, 30 фото, 10 видео, 5 PDF, 150+ населённых пунктов), `GET /actuator/health` → `UP` |
 | Проверки безопасности | BCrypt, Spring Session JDBC с мгновенным отзывом, MFA (TOTP + AES-256-GCM + QR + 8 резервных кодов + replay defense), CSRF, Bucket4j rate limit, CSP, очистка EXIF, запрет VBA-макросов в DOCX, защита от CSV-инъекций |
 
 ## 3. Решение

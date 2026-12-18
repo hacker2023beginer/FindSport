@@ -6,14 +6,16 @@
 
 | Компонент | Описание |
 |---|---|
-| Backend + миграции БД | Java 21, Spring Boot 3.5, `pom.xml`, Flyway `src/main/resources/db/migration` (V1–V12), Checkstyle `config/checkstyle/checkstyle.xml` |
+| Backend + миграции БД | Java 21, Spring Boot 3.5, `pom.xml`, Flyway `src/main/resources/db/migration` (V1–V13), Checkstyle `config/checkstyle/checkstyle.xml` |
 | Frontend SPA | React 19 + TypeScript + Vite + Tailwind CSS v4 (`frontend/`), собирается в `src/main/resources/static/` |
 | Контейнеризация | Многостадийный `Dockerfile` (`node:22-alpine` → `maven:3.9-eclipse-temurin-21` → `eclipse-temurin:21-jre` с `HEALTHCHECK`), `docker-compose.yml`, `docker-compose.prototype.yml` |
 | CI/CD | `.github/workflows/ci.yml` (фронтенд lint/test/build, бэкенд Checkstyle + Testcontainers + JaCoCo, сборка Docker-образа) |
 | Скрипты эксплуатации | `scripts/run_prototype.sh` / `.ps1`, `scripts/backup.sh` / `.ps1`, `scripts/restore.sh` / `.ps1`, `scripts/load-test.k6.js` |
 | Конфигурация | `src/main/resources/application.yml` (env-driven) и образец `src/main/resources/application-example.yml` |
 
-По умолчанию **генератор синтетических данных выключен (`SEED_ENABLED=false`)** — при первом запуске применяются миграции V1–V12 и создаются только системные справочники (7 регионов, выверенные населённые пункты РБ, 14 базовых видов спорта, настройки платформы).
+По умолчанию **генератор демонстрационных данных включён (`SEED_ENABLED=true`)** — при первом запуске применяются миграции V1–V13 и создаются системные справочники (7 регионов, 150 населённых пунктов РБ из справочника V13, 14 базовых видов спорта, настройки платформы), а также демонстрационный набор: 120 мероприятий (в `docker-compose.prototype.yml`), 12 поставщиков, 6 заявок, 12 отзывов, 30 JPEG-фотографий, 10 видеоссылок и 5 PDF-документов. Для промышленной среды генератор обязательно отключается: `SEED_ENABLED=false`.
+
+Демонстрационные учётные записи (пароль `Seed-123`; администратор — `ChangeMe-2026`): `user@findsport.by`, `moderator@findsport.by`, `seed-provider-0@example.by`, `admin@findsport.by`.
 
 ## 2. Запуск в Docker (одна команда)
 
@@ -77,7 +79,7 @@ java -jar findsport-1.0.0.jar
 
 | Проверка | Команда |
 |---|---|
-| Автотесты бэкенда + JaCoCo + Checkstyle | `mvn -B test jacoco:report checkstyle:check` |
+| Автотесты бэкенда + JaCoCo + Checkstyle | `mvn -B test jacoco:report checkstyle:check` (128 тестов) |
 | Тесты, линтинг и сборка фронтенда | `cd frontend && npm run lint && npm test && npm run build` |
 | Сборка Docker-образа | `docker build -t findsport:1.0.0 .` |
 | Нагрузочный профиль (k6) | `k6 run -e BASE_URL=http://localhost:8080 scripts/load-test.k6.js` |

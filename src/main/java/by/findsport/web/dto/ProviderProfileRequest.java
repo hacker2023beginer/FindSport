@@ -1,6 +1,7 @@
 package by.findsport.web.dto;
 
 import by.findsport.domain.ProviderType;
+import by.findsport.geo.BelarusOutline;
 import by.findsport.web.validation.BelarusPhone;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -40,6 +41,22 @@ public record ProviderProfileRequest(
     @AssertTrue(message = "Укажите обе координаты (широту и долготу) либо оставьте обе пустыми")
     public boolean isCoordinatesPairValid() {
         return (latitude == null) == (longitude == null);
+    }
+
+    @AssertTrue(message = "Точка на карте должна находиться на территории Беларуси")
+    public boolean isCoordinatesInsideBelarus() {
+        return latitude == null || longitude == null
+                || BelarusOutline.contains(latitude.doubleValue(), longitude.doubleValue());
+    }
+
+    @AssertTrue(message = "Нельзя публиковать телефон, если он не указан")
+    public boolean isPhonePublicAllowed() {
+        return !phonePublic || (contactPhone != null && !contactPhone.isBlank());
+    }
+
+    @AssertTrue(message = "Нельзя публиковать e-mail, если он не указан")
+    public boolean isEmailPublicAllowed() {
+        return !emailPublic || (contactEmail != null && !contactEmail.isBlank());
     }
 
     @AssertTrue(message = "Укажите телефон или e-mail для связи")

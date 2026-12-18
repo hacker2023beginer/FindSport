@@ -5,6 +5,7 @@ import by.findsport.domain.BaseEntity;
 import by.findsport.domain.Event;
 import by.findsport.domain.EventOffer;
 import by.findsport.domain.LocalizedText;
+import by.findsport.domain.Region;
 import by.findsport.domain.Sport;
 import by.findsport.repository.BookingRepository;
 import by.findsport.service.command.EventCommand;
@@ -47,7 +48,9 @@ class EventCardWriter {
         event.setSkillLevel(command.skillLevel());
         event.setStartsAt(command.startsAt());
         event.setEndsAt(command.endsAt());
-        event.setRegion(references.region(command.regionId()));
+        var region = references.region(command.regionId());
+        requireDictionaryLocality(command, region);
+        event.setRegion(region);
         event.setAddress(command.address());
         event.setLatitude(command.latitude());
         event.setLongitude(command.longitude());
@@ -66,9 +69,17 @@ class EventCardWriter {
     }
 
     void validate(Event event, EventCommand command) {
-        references.region(command.regionId());
+        var region = references.region(command.regionId());
+        requireDictionaryLocality(command, region);
         references.sports(command.sportIds());
         existingOffers(event, command);
+    }
+
+    /** Населенный пункт адреса — только из справочника (ТЗ п. 4.2.6, 4.4.6). */
+    private void requireDictionaryLocality(EventCommand command, Region region) {
+        if (command.address() != null) {
+            references.locality(command.address().getLocality(), region);
+        }
     }
 
     /** Изменены поля, признаваемые существенными (ТЗ п. 4.14.1). */

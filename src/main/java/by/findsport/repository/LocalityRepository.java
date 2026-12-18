@@ -10,6 +10,8 @@ public interface LocalityRepository extends JpaRepository<Locality, Long> {
 
     Optional<Locality> findFirstByNameRuIgnoreCase(String nameRu);
 
+    Optional<Locality> findFirstByRegionCodeAndNameRuIgnoreCase(String regionCode, String nameRu);
+
     List<Locality> findByRegionCodeOrderByNameRu(String regionCode);
 
     List<Locality> findByRegionCodeInOrderByNameRu(Collection<String> regionCodes);

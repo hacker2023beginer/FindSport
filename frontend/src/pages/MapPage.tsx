@@ -239,16 +239,19 @@ export function MapPage() {
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 h-[540px]">
-          <BelarusMap
-            markers={markers}
-            lang={lang}
-            selectedId={selectedId}
-            onSelectMarker={(m) => setSelectedId(m.id)}
-            onBoundsChange={handleBoundsChange}
-            onOpenEvent={handleOpenEvent}
-            openLabel={t('map.openEvent')}
-          />
+        <div className="lg:col-span-8">
+          <div className="h-[540px]">
+            <BelarusMap
+              markers={markers}
+              lang={lang}
+              selectedId={selectedId}
+              onSelectMarker={(m) => setSelectedId(m.id)}
+              onBoundsChange={handleBoundsChange}
+              onOpenEvent={handleOpenEvent}
+              openLabel={t('map.openEvent')}
+            />
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-400">{t('map.attribution')}</p>
         </div>
 
         <div className="lg:col-span-4 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden h-[540px]">

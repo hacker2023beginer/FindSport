@@ -3,6 +3,7 @@ package by.findsport.service;
 import by.findsport.domain.Address;
 import by.findsport.domain.LocalizedText;
 import by.findsport.domain.Provider;
+import by.findsport.domain.Region;
 import by.findsport.domain.Sport;
 import by.findsport.service.command.ProviderCommand;
 import java.math.BigDecimal;
@@ -21,10 +22,12 @@ class ProviderCardWriter {
     private final ReferenceResolver references;
 
     void apply(Provider provider, ProviderCommand command) {
+        var region = references.region(command.regionId());
+        requireDictionaryLocality(command, region);
         provider.setType(command.type());
         provider.setName(command.name());
         provider.setDescription(command.description());
-        provider.setRegion(references.region(command.regionId()));
+        provider.setRegion(region);
         provider.setAddress(command.address());
         provider.setLatitude(command.latitude());
         provider.setLongitude(command.longitude());
@@ -41,8 +44,16 @@ class ProviderCardWriter {
     }
 
     void validate(ProviderCommand command) {
-        references.region(command.regionId());
+        var region = references.region(command.regionId());
+        requireDictionaryLocality(command, region);
         references.sports(command.sportIds());
+    }
+
+    /** Населенный пункт адреса — только из справочника (ТЗ п. 4.2.6, 4.4.6). */
+    private void requireDictionaryLocality(ProviderCommand command, Region region) {
+        if (command.address() != null) {
+            references.locality(command.address().getLocality(), region);
+        }
     }
 
     static boolean hasEssentialChanges(Provider provider, ProviderCommand command) {

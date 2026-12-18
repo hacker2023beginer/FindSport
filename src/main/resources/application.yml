@@ -112,13 +112,15 @@ findsport:
     password: ${ADMIN_PASSWORD:}
   tools:
     seed:
-      enabled: ${SEED_ENABLED:false}
+      # Демонстрационные данные включены по умолчанию: прототип готов к показу сразу после
+      # запуска на любой машине. В промышленной среде отключите: SEED_ENABLED=false.
+      enabled: ${SEED_ENABLED:true}
       events: ${SEED_EVENTS:2000}
       providers: ${SEED_PROVIDERS:20}
       password: ${SEED_PASSWORD:Seed-123}
-      user-email: ${SEED_USER:user@findsport.by}
+      user: ${SEED_USER:user@findsport.by}
       bookings: ${SEED_BOOKINGS:6}
-      moderator-email: ${SEED_MODERATOR:moderator@findsport.by}
+      moderator: ${SEED_MODERATOR:moderator@findsport.by}
       reviews: ${SEED_REVIEWS:12}
 
 management:

@@ -419,8 +419,8 @@ function ProviderProfilesSection({ lang }: { lang: Language }) {
         workingHours: { ru: form.workingHoursRu.trim(), en: form.workingHoursEn.trim() || null },
         contactPhone: form.contactPhone.trim() || null,
         contactEmail: form.contactEmail.trim() || null,
-        phonePublic: form.phonePublic,
-        emailPublic: form.emailPublic,
+        phonePublic: form.phonePublic && form.contactPhone.trim() !== '',
+        emailPublic: form.emailPublic && form.contactEmail.trim() !== '',
       };
       const saved =
         editingId === 'new'
@@ -656,7 +656,7 @@ function ProviderProfilesSection({ lang }: { lang: Language }) {
                     placeholder={t('catalog.cityPlaceholder')}
                     searchPlaceholder={t('catalog.citySearchPlaceholder')}
                     searchable
-                    allowCustom
+                    allowCustom={false}
                     ariaLabel={t('provider.locality')}
                   />
                 </div>
@@ -689,7 +689,7 @@ function ProviderProfilesSection({ lang }: { lang: Language }) {
                     searchPlaceholder={t('catalog.citySearchPlaceholder')}
                     clearable
                     searchable
-                    allowCustom
+                    allowCustom={false}
                     ariaLabel={t('provider.locality')}
                   />
                 </div>
@@ -753,13 +753,24 @@ function ProviderProfilesSection({ lang }: { lang: Language }) {
                 <Label>{t('event.contactPhone')}</Label>
                 <Input
                   value={form.contactPhone}
-                  onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      contactPhone: e.target.value,
+                      phonePublic: e.target.value.trim() ? f.phonePublic : false,
+                    }))
+                  }
                   placeholder="+375291234567"
                 />
-                <div className="mt-2 flex items-center gap-2">
+                <div
+                  className="mt-2 flex items-center gap-2"
+                  title={!form.contactPhone.trim() ? t('provider.publicRequiresContact') : undefined}
+                >
                   <Switch
-                    checked={form.phonePublic}
+                    checked={form.phonePublic && form.contactPhone.trim() !== ''}
+                    disabled={form.contactPhone.trim() === ''}
                     onCheckedChange={(v) => setForm((f) => ({ ...f, phonePublic: v }))}
+                    aria-label={t('provider.phonePublic')}
                   />
                   <span className="text-xs text-slate-600">{t('provider.phonePublic')}</span>
                 </div>
@@ -769,12 +780,23 @@ function ProviderProfilesSection({ lang }: { lang: Language }) {
                 <Input
                   type="email"
                   value={form.contactEmail}
-                  onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      contactEmail: e.target.value,
+                      emailPublic: e.target.value.trim() ? f.emailPublic : false,
+                    }))
+                  }
                 />
-                <div className="mt-2 flex items-center gap-2">
+                <div
+                  className="mt-2 flex items-center gap-2"
+                  title={!form.contactEmail.trim() ? t('provider.publicRequiresContact') : undefined}
+                >
                   <Switch
-                    checked={form.emailPublic}
+                    checked={form.emailPublic && form.contactEmail.trim() !== ''}
+                    disabled={form.contactEmail.trim() === ''}
                     onCheckedChange={(v) => setForm((f) => ({ ...f, emailPublic: v }))}
+                    aria-label={t('provider.emailPublic')}
                   />
                   <span className="text-xs text-slate-600">{t('provider.emailPublic')}</span>
                 </div>
@@ -1583,7 +1605,7 @@ function ProviderEventsSection({ lang }: { lang: Language }) {
                     placeholder={t('catalog.cityPlaceholder')}
                     searchPlaceholder={t('catalog.citySearchPlaceholder')}
                     searchable
-                    allowCustom
+                    allowCustom={false}
                     ariaLabel={t('provider.locality')}
                   />
                 </div>

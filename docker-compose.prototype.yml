@@ -1,4 +1,4 @@
-# Полный контейнерный стенд FindSport (без предзаполненных тестовых данных по умолчанию).
+# Полный контейнерный стенд FindSport с предзаполненными демонстрационными данными.
 #   docker compose -f docker-compose.yml -f docker-compose.prototype.yml up --build -d
 # Приложение — http://localhost:8080, почта (Mailpit) — http://localhost:8025.
 
@@ -18,9 +18,15 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-findsport_dev}
       SPRING_MAIL_HOST: ${MAIL_HOST:-mailpit}
       SPRING_MAIL_PORT: "${MAIL_PORT:-1025}"
-      FINDSPORT_TOOLS_SEED_ENABLED: "${SEED_ENABLED:-false}"
-      FINDSPORT_BOOTSTRAP_ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
-      FINDSPORT_BOOTSTRAP_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      # Демонстрационные данные видны всем посетителям стенда сразу после запуска.
+      # В промышленной среде передайте SEED_ENABLED=false.
+      FINDSPORT_TOOLS_SEED_ENABLED: "${SEED_ENABLED:-true}"
+      FINDSPORT_TOOLS_SEED_EVENTS: "${SEED_EVENTS:-120}"
+      FINDSPORT_TOOLS_SEED_PROVIDERS: "${SEED_PROVIDERS:-12}"
+      FINDSPORT_TOOLS_SEED_BOOKINGS: "${SEED_BOOKINGS:-6}"
+      FINDSPORT_TOOLS_SEED_REVIEWS: "${SEED_REVIEWS:-12}"
+      FINDSPORT_BOOTSTRAP_ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@findsport.by}"
+      FINDSPORT_BOOTSTRAP_ADMIN_PASSWORD: "${ADMIN_PASSWORD:-ChangeMe-2026}"
       FINDSPORT_AUTH_MFA_ENCRYPTION_KEY: "${MFA_ENCRYPTION_KEY:-change-me-in-production-mfa-key-32b}"
       FINDSPORT_UPLOADS_STORAGE_DIR: /var/lib/findsport/uploads
       FINDSPORT_AUTH_PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8080}"

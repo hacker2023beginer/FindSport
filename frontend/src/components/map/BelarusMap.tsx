@@ -49,6 +49,8 @@ export function BelarusMap({
       zoom: DEFAULT_ZOOM,
       minZoom: 6,
       maxZoom: 18,
+      // Подпись OpenStreetMap выводится под картой, без плашки в нижнем правом углу.
+      attributionControl: false,
     });
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',

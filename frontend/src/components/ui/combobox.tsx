@@ -32,6 +32,8 @@ export interface ComboboxProps {
  * Unified searchable dropdown built on Radix Popover so all filters and selectors share
  * the clean popover-with-search UX, keyboard navigation, and optional custom entry.
  */
+const normalizeSearch = (value: string) => value.toLowerCase().replace(/ё/g, 'е');
+
 export function Combobox({
   id,
   value,
@@ -57,16 +59,18 @@ export function Combobox({
 
   const showSearch = searchable ?? (options.length > 6 || allowCustom);
   const selectedOption = React.useMemo(
-    () => options.find((opt) => opt.value === value),
+    () =>
+      options.find((opt) => opt.value === value) ??
+      (value ? options.find((opt) => normalizeSearch(opt.value) === normalizeSearch(value)) : undefined),
     [options, value],
   );
   const displayLabel = selectedOption?.label ?? (value && allowCustom ? value : '');
 
   const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeSearch(query.trim());
     if (!q) return options;
     return options.filter((opt) => {
-      const hay = `${opt.label} ${opt.description ?? ''} ${opt.keywords ?? ''}`.toLowerCase();
+      const hay = normalizeSearch(`${opt.label} ${opt.description ?? ''} ${opt.keywords ?? ''}`);
       return hay.includes(q);
     });
   }, [options, query]);
@@ -75,7 +79,11 @@ export function Combobox({
   const showCustomEntry =
     allowCustom &&
     trimmedQuery.length > 0 &&
-    !options.some((opt) => opt.value.toLowerCase() === trimmedQuery.toLowerCase() || opt.label.toLowerCase() === trimmedQuery.toLowerCase());
+    !options.some(
+      (opt) =>
+        normalizeSearch(opt.value) === normalizeSearch(trimmedQuery) ||
+        normalizeSearch(opt.label) === normalizeSearch(trimmedQuery),
+    );
 
   const totalItems = filtered.length + (showCustomEntry ? 1 : 0);
 
@@ -84,7 +92,9 @@ export function Combobox({
       setQuery('');
       return;
     }
-    const activeIdx = filtered.findIndex((opt) => opt.value === value);
+    const activeIdx = filtered.findIndex(
+      (opt) => opt.value === value || normalizeSearch(opt.value) === normalizeSearch(value),
+    );
     setHighlightIdx(activeIdx >= 0 ? activeIdx : 0);
     if (showSearch) {
       const timer = setTimeout(() => inputRef.current?.focus(), 10);

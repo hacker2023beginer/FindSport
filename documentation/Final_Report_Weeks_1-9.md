@@ -9,8 +9,9 @@
 | Версия поставки | `1.0.0` |
 | Backend-стек | Java 21, Spring Boot 3.5, Spring Security 6, Spring Data JPA, Spring Session JDBC, Bucket4j + Caffeine, MapStruct, Thymeleaf, Micrometer Prometheus |
 | Frontend-стек | React 19, TypeScript 5, Vite 6, Tailwind CSS v4, Radix UI, TanStack Query, Leaflet (OpenStreetMap), Recharts, i18next (RU/EN) |
-| База данных и миграции | PostgreSQL 17, 12 миграций Flyway (`V1`–`V12`), `pg_trgm` + `tsvector` GIN с нормализацией «ё/е» |
-| Автоматические тесты (Backend) | **124 теста** (JUnit 5 + Testcontainers PostgreSQL 17, без `@Transactional` на MockMvc, включая многопоточный тест бронирования, проверку отзыва JDBC-сессий и JPA Specifications для PostgreSQL) |
+| База данных и миграции | PostgreSQL 17, 13 миграций Flyway (`V1`–`V13`, включая справочник 150 населённых пунктов РБ и контур страны для валидации координат), `pg_trgm` + `tsvector` GIN с нормализацией «ё/е» |
+| Автоматические тесты (Backend) | **128 тестов** (JUnit 5 + Testcontainers PostgreSQL 17, без `@Transactional` на MockMvc, включая многопоточный тест бронирования, проверку отзыва JDBC-сессий, JPA Specifications для PostgreSQL и регрессии исправленных дефектов) |
+| Демонстрационные данные | Включены по умолчанию (`SEED_ENABLED=true`): 120 мероприятий в Docker-прототипе (плюс черновик и карточка на модерации), 12 поставщиков, 6 заявок, 12 отзывов, 30 JPEG-постеров, 10 видеоссылок, 5 PDF-документов; справочник 150+ городов и посёлков РБ |
 | Автоматические тесты (Frontend) | **20 тестов** (Vitest + React Testing Library) + ESLint + TypeScript strict check + сквозная проверка в Chromium |
 | Покрытие кода (JaCoCo) | **89,8 % по строкам** (`3616 / 4026`), 88,3 % в `service`, 92,3 % в `domain`, 90,6 % в `repository` |
 | Статический анализ (Checkstyle) | **0 нарушений** (`mvn checkstyle:check`) |

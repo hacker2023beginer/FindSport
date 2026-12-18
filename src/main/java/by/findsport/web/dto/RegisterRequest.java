@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Size;
 public record RegisterRequest(
         @NotBlank @Email @Size(max = 254) String email,
         @PasswordPolicy String password,
+        @NotBlank(message = "Укажите имя пользователя или название организации / тренера")
         @Size(max = 100) String displayName,
         @Schema(allowableValues = {"USER", "PROVIDER"}) @NotNull UserRole accountType,
         @AssertTrue(message = "Необходимо принять пользовательское соглашение") boolean termsAccepted,
