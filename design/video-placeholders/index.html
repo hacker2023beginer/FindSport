@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FindSport — видео-заглушки</title>
+  <style>
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f4f7fb; color: #0b1526; }
+    main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 48px; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    p.lead { margin: 0 0 24px; color: #566173; }
+    .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+    .card video, .card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #0b1526; }
+    .body { padding: 14px 16px 16px; }
+    .card h2 { margin: 0 0 4px; font-size: 16px; }
+    .meta { margin: 0 0 8px; font-size: 12.5px; color: #66738a; }
+    a { color: #0e7c5a; font-weight: 600; text-decoration: none; word-break: break-all; }
+    a:hover { text-decoration: underline; }
+    code { font-size: 12px; color: #566173; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Видео-заглушки FindSport</h1>
+  <p class="lead">Демонстрационные видео из карточек мероприятий (массив <code>VIDEO_URLS</code> генератора).</p>
+  <div class="grid">
+    <article class="card">
+      <video controls preload="metadata" poster="01-big-buck-bunny-preview.jpg">
+        <source src="01-big-buck-bunny.mp4" type="video/mp4" />
+      </video>
+      <div class="body">
+        <h2>Big Buck Bunny 60fps 4K — Official Blender Foundation Short Film</h2>
+        <p class="meta">YouTube · Blender · 10:35 · 640×360</p>
+        <a href="https://www.youtube.com/watch?v=aqz-KE-bpKQ" target="_blank" rel="noopener">Исходная ссылка на сайте</a>
+      </div>
+    </article>
+    <article class="card">
+      <video controls preload="metadata" poster="02-me-at-the-zoo-preview.jpg">
+        <source src="02-me-at-the-zoo.mp4" type="video/mp4" />
+      </video>
+      <div class="body">
+        <h2>Me at the zoo</h2>
+        <p class="meta">YouTube · jawed · 0:19 · 320×240</p>
+        <a href="https://www.youtube.com/watch?v=jNQXAC9IVRw" target="_blank" rel="noopener">Исходная ссылка на сайте</a>
+      </div>
+    </article>
+    <article class="card">
+      <video controls preload="metadata" poster="03-placeholder-video-preview.jpg">
+        <source src="03-placeholder-video.mp4" type="video/mp4" />
+      </video>
+      <div class="body">
+        <h2>Placeholder Video</h2>
+        <p class="meta">YouTube · BenMarquezTX · 1:34 · 640×360</p>
+        <a href="https://www.youtube.com/watch?v=ScMzIvxBSi4" target="_blank" rel="noopener">Исходная ссылка на сайте</a>
+      </div>
+    </article>
+    <article class="card">
+      <img src="04-vimeo-player-preview.jpg" alt="The New Vimeo Player — превью" />
+      <div class="body">
+        <h2>The New Vimeo Player (You Know, For Videos)</h2>
+        <p class="meta">Vimeo · 1:02 · DRM-поток, в папке только постер</p>
+        <a href="https://vimeo.com/76979871" target="_blank" rel="noopener">Смотреть на Vimeo</a>
+      </div>
+    </article>
+  </div>
+</main>
+</body>
+</html>
